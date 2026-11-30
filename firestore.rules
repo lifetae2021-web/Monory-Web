@@ -109,10 +109,21 @@ service cloud.firestore {
       allow read, update, delete: if isGeneralAdmin();
     }
 
-    // 예약 가능 시간 표시용 공개 데이터: 날짜·시간만 있고 개인정보는 없다. 쓰기는 서버(Cloud Functions)만 가능
+    // 예약 가능 시간 표시용 공개 데이터: 날짜·시간만 있고 개인정보는 없다. 모노리 예약 슬롯은 서버(Cloud Functions)만 쓴다.
+    // 예외: 외부 예약(네이버·스페이스클라우드 등) 막기 슬롯(external == true)은 관리자가 직접 만들고 지운다.
+    // 누구나 읽는 문서이므로 이름·연락처는 넣을 수 없게 필드를 고정한다.
     match /booked_slots/{slotId} {
       allow read: if true;
-      allow write: if false;
+      allow create: if isGeneralAdmin()
+                    && request.resource.data.external == true
+                    && request.resource.data.keys().hasOnly(['y', 'm', 'd', 'start', 'end', 'external', 'source', 'label', 'createdAt'])
+                    && request.resource.data.y is int && request.resource.data.m is int && request.resource.data.d is int
+                    && request.resource.data.start is int && request.resource.data.end is int
+                    && request.resource.data.start >= 0 && request.resource.data.end <= 36
+                    && request.resource.data.end > request.resource.data.start
+                    && request.resource.data.source in ['naver', 'spacecloud', 'etc'];
+      allow delete: if isGeneralAdmin() && resource.data.external == true;
+      allow update: if false;
     }
 
     // 결제 중 포인트 선차감 기록: 클라이언트 접근 불가(서버 전용)

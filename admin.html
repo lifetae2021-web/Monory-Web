@@ -224,6 +224,56 @@
              예약 관리 섹션 (Firestore 실시간 연동)
              ============================ -->
         <div class="content-area" id="section-reservations" style="display:none;">
+            <!-- 외부 예약 막기: 네이버·스페이스클라우드에서 받은 예약 시간을 모노리 사이트에서 "마감"으로 막는다 (booked_slots, external=true) -->
+            <div class="panel" id="ext-block-panel" style="margin-bottom:24px;">
+                <div class="panel-header" style="border-bottom:1px solid var(--border-color); padding-bottom:14px; margin-bottom:18px;">
+                    <h2 class="panel-title">
+                        <i class="fa-solid fa-ban" style="color:var(--accent-gold); margin-right:8px;"></i>
+                        외부 예약 막기
+                        <span style="margin-left:10px; font-size:0.85rem; color:var(--text-secondary); font-weight:400;">네이버·스페이스클라우드 예약 시간을 모노리 사이트에서 마감 처리</span>
+                    </h2>
+                </div>
+                <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; margin-bottom:8px;">
+                    <label class="xb-field">날짜<input type="date" id="xb-date"></label>
+                    <label class="xb-field">출처
+                        <select id="xb-source">
+                            <option value="naver">네이버</option>
+                            <option value="spacecloud">스페이스클라우드</option>
+                            <option value="etc">기타</option>
+                        </select>
+                    </label>
+                    <label class="xb-field">상품
+                        <select id="xb-pkg" onchange="xbTogglePkg()">
+                            <option value="day">데이 (10시~17시)</option>
+                            <option value="night">나이트 (18시~24시)</option>
+                            <option value="allnight">올나잇 (18시~익일 9시)</option>
+                            <option value="custom">시간 직접 입력</option>
+                        </select>
+                    </label>
+                    <label class="xb-field xb-custom" style="display:none;">시작<select id="xb-start"></select></label>
+                    <label class="xb-field xb-custom" style="display:none;">끝<select id="xb-end"></select></label>
+                    <button type="button" class="xb-btn" id="xb-add" onclick="xbAdd()"><i class="fa-solid fa-plus"></i> 마감 추가</button>
+                </div>
+                <p style="font-size:0.8rem; color:var(--text-secondary); margin:0 0 16px;">이 목록은 누구나 볼 수 있는 공개 자료라 이름·연락처는 저장하지 않습니다. 앞뒤 정리 시간 1시간은 사이트가 자동으로 함께 막습니다.</p>
+                <div id="xb-msg" style="display:none; padding:10px 14px; border-radius:8px; margin-bottom:12px; font-size:0.88rem;"></div>
+                <div style="overflow-x:auto;">
+                    <table>
+                        <thead><tr><th style="min-width:120px;">날짜</th><th style="min-width:90px;">출처</th><th style="min-width:150px;">시간</th><th style="min-width:200px;">확인</th><th style="width:70px;"></th></tr></thead>
+                        <tbody id="xb-tbody"><tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-secondary);">불러오는 중...</td></tr></tbody>
+                    </table>
+                </div>
+            </div>
+            <style>
+                .xb-field { display:flex; flex-direction:column; gap:6px; font-size:0.8rem; color:var(--text-secondary); }
+                .xb-field input, .xb-field select { background:rgba(255,255,255,0.04); border:1px solid var(--border-color); border-radius:8px; color:var(--text-primary); padding:9px 10px; font-size:0.92rem; min-width:130px; color-scheme:dark; }
+                .xb-btn { background:var(--accent-gold); color:#111; border:none; border-radius:8px; padding:10px 16px; font-weight:600; cursor:pointer; }
+                .xb-btn:disabled { opacity:0.5; cursor:default; }
+                .xb-del { background:transparent; border:1px solid rgba(239,68,68,0.4); color:#ef4444; border-radius:6px; padding:5px 10px; cursor:pointer; font-size:0.8rem; }
+                .xb-src { display:inline-block; padding:3px 9px; border-radius:12px; font-size:0.78rem; font-weight:600; }
+                .xb-src.naver { background:rgba(3,199,90,0.15); color:#03c75a; }
+                .xb-src.spacecloud { background:rgba(124,58,237,0.18); color:#a78bfa; }
+                .xb-src.etc { background:rgba(255,255,255,0.08); color:var(--text-secondary); }
+            </style>
             <div class="panel" style="margin-bottom:0;">
                 <div class="panel-header" style="border-bottom:1px solid var(--border-color); padding-bottom:16px; margin-bottom:24px; display:flex; justify-content:space-between; align-items:center;">
                     <h2 class="panel-title">
@@ -1262,6 +1312,7 @@
             } else if (name === 'reservations') {
                 document.getElementById('section-reservations').style.display = 'block';
                 loadReservations();
+                loadExternalBlocks();
             } else if (name === 'cms') {
                 document.getElementById('section-cms').style.display = 'block';
                 loadFirebaseCMSData();
@@ -2548,6 +2599,138 @@
         // 실시간 예약 명단 (Firestore reservations onSnapshot)
         // ────────────────────────────────────────────────────────────
         let reservationsUnsubscribe = null;
+
+        // ── 외부 예약 막기 ─────────────────────────────────────────
+        // booked_slots 에 external=true 문서를 넣으면 모노리 사이트 달력과 결제 직전 서버 검사가 그 시간을 "마감"으로 본다.
+        // 시각 인덱스: 24 이상은 익일 (예: 33 = 익일 9시). 서버 6시간 점검(reconcileBookedSlots)은 external 문서를 지우지 않는다.
+        const XB_PKG = { day: [10, 17, '데이'], night: [18, 24, '나이트'], allnight: [18, 33, '올나잇'] };
+        const XB_SRC = { naver: '네이버', spacecloud: '스페이스클라우드', etc: '기타' };
+        const XB_BUFFER = 1; // 사이트와 같은 정리 시간
+        let xbUnsub = null;
+        let xbSlots = [];
+
+        const xbHourLabel = (i) => (i >= 24 ? '익일 ' + (i - 24) : String(i)) + '시';
+        const xbDayNum = (y, m, d) => Math.round(Date.UTC(y, m - 1, d) / 86400000);
+        const xbWeek = ['일', '월', '화', '수', '목', '금', '토'];
+
+        function xbFillHours() {
+            const s = document.getElementById('xb-start'), e = document.getElementById('xb-end');
+            if (!s || s.options.length) return;
+            for (let i = 10; i <= 33; i++) s.add(new Option(xbHourLabel(i), i));
+            for (let i = 11; i <= 34; i++) e.add(new Option(xbHourLabel(i), i));
+            s.value = 18; e.value = 22;
+        }
+        function xbTogglePkg() {
+            const custom = document.getElementById('xb-pkg').value === 'custom';
+            document.querySelectorAll('.xb-custom').forEach((el) => { el.style.display = custom ? 'flex' : 'none'; });
+        }
+        function xbMsg(text, ok) {
+            const el = document.getElementById('xb-msg');
+            if (!el) return;
+            el.style.display = text ? 'block' : 'none';
+            el.textContent = text || '';
+            el.style.background = ok ? 'rgba(34,197,94,0.1)' : 'rgba(239,68,68,0.1)';
+            el.style.color = ok ? '#22c55e' : '#ef4444';
+            el.style.border = '1px solid ' + (ok ? 'rgba(34,197,94,0.3)' : 'rgba(239,68,68,0.3)');
+        }
+        // a 와 겹치는(정리 시간 포함) 다른 슬롯들
+        function xbConflicts(a, all) {
+            const base = xbDayNum(a.y, a.m, a.d);
+            return all.filter((b) => {
+                if (b === a || b.y == null || b.start == null || b.end == null) return false;
+                const off = (xbDayNum(b.y, b.m, b.d) - base) * 24;
+                return a.start < b.end + off + XB_BUFFER && b.start + off - XB_BUFFER < a.end;
+            });
+        }
+        function xbDescribe(b) {
+            return b.external ? (XB_SRC[b.source] || '외부') + ' ' + (b.label || '') : '모노리 사이트 예약';
+        }
+
+        function loadExternalBlocks() {
+            xbFillHours();
+            if (xbUnsub || typeof firebase === 'undefined') return;
+            xbUnsub = firebase.firestore().collection('booked_slots').onSnapshot((snap) => {
+                xbSlots = snap.docs.map((d) => Object.assign({ _id: d.id }, d.data()));
+                renderExternalBlocks();
+            }, (e) => {
+                console.error(e);
+                document.getElementById('xb-tbody').innerHTML = '<tr><td colspan="5" style="text-align:center;padding:24px;color:#ef4444;">예약 현황을 불러오지 못했습니다.</td></tr>';
+            });
+        }
+
+        function renderExternalBlocks() {
+            const tbody = document.getElementById('xb-tbody');
+            if (!tbody) return;
+            const now = new Date();
+            const today = xbDayNum(now.getFullYear(), now.getMonth() + 1, now.getDate());
+            const list = xbSlots.filter((s) => s.external && xbDayNum(s.y, s.m, s.d) >= today)
+                .sort((a, b) => xbDayNum(a.y, a.m, a.d) - xbDayNum(b.y, b.m, b.d) || a.start - b.start);
+            if (!list.length) {
+                tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-secondary);">막아 둔 외부 예약이 없습니다.</td></tr>';
+                return;
+            }
+            tbody.innerHTML = list.map((s) => {
+                const wd = xbWeek[new Date(s.y, s.m - 1, s.d).getDay()];
+                const clash = xbConflicts(s, xbSlots);
+                const check = clash.length
+                    ? '<span style="color:#f59e0b;"><i class="fa-solid fa-triangle-exclamation"></i> 겹침: ' + clash.map((c) => ptEsc(xbDescribe(c) + ' ' + xbHourLabel(c.start) + '~' + xbHourLabel(c.end))).join(', ') + '</span>'
+                    : '<span style="color:#22c55e;">겹침 없음</span>';
+                const src = XB_SRC[s.source] ? s.source : 'etc';
+                return '<tr>'
+                    + '<td>' + s.y + '.' + s.m + '.' + s.d + ' (' + wd + ')</td>'
+                    + '<td><span class="xb-src ' + src + '">' + XB_SRC[src] + '</span></td>'
+                    + '<td>' + ptEsc(s.label || '') + ' ' + xbHourLabel(s.start) + '~' + xbHourLabel(s.end) + '</td>'
+                    + '<td style="font-size:0.85rem;">' + check + '</td>'
+                    + '<td><button type="button" class="xb-del" onclick="xbDelete(\'' + ptEsc(s._id) + '\')">삭제</button></td>'
+                    + '</tr>';
+            }).join('');
+        }
+
+        async function xbAdd() {
+            const dateVal = document.getElementById('xb-date').value;
+            const source = document.getElementById('xb-source').value;
+            const pkg = document.getElementById('xb-pkg').value;
+            if (!dateVal) { xbMsg('날짜를 선택해 주세요.'); return; }
+            const [y, m, d] = dateVal.split('-').map(Number);
+            let start, end, label;
+            if (pkg === 'custom') {
+                start = Number(document.getElementById('xb-start').value);
+                end = Number(document.getElementById('xb-end').value);
+                label = '시간제';
+                if (!(end > start)) { xbMsg('끝 시간이 시작 시간보다 늦어야 합니다.'); return; }
+            } else {
+                [start, end, label] = XB_PKG[pkg];
+            }
+            const slot = { y, m, d, start, end, external: true, source, label };
+            const dup = xbSlots.find((s) => s.external && s.y === y && s.m === m && s.d === d && s.start === start && s.end === end);
+            if (dup) { xbMsg('이미 같은 날짜·시간으로 막혀 있습니다.'); return; }
+            const clash = xbConflicts(slot, xbSlots);
+            const btn = document.getElementById('xb-add');
+            btn.disabled = true;
+            try {
+                await firebase.firestore().collection('booked_slots').add(Object.assign({}, slot, { createdAt: firebase.firestore.FieldValue.serverTimestamp() }));
+                xbMsg(clash.length
+                    ? '마감 처리했습니다. 단, 이미 있는 예약과 겹칩니다(' + clash.map((c) => xbDescribe(c) + ' ' + xbHourLabel(c.start) + '~' + xbHourLabel(c.end)).join(', ') + '). 더블부킹인지 확인해 주세요.'
+                    : y + '.' + m + '.' + d + ' ' + label + ' 시간을 마감 처리했습니다.', !clash.length);
+            } catch (e) {
+                console.error(e);
+                xbMsg('저장하지 못했습니다: ' + (e.code === 'permission-denied' ? '권한이 없거나 보안 규칙이 아직 배포되지 않았습니다.' : e.message));
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        async function xbDelete(id) {
+            const s = xbSlots.find((x) => x._id === id);
+            if (!s || !confirm(s.y + '.' + s.m + '.' + s.d + ' ' + (s.label || '') + ' 마감을 풀까요? 모노리 사이트에서 다시 예약을 받을 수 있게 됩니다.')) return;
+            try {
+                await firebase.firestore().collection('booked_slots').doc(id).delete();
+                xbMsg('마감을 풀었습니다.', true);
+            } catch (e) {
+                console.error(e);
+                xbMsg('삭제하지 못했습니다: ' + e.message);
+            }
+        }
 
         function loadReservations() {
             const tbody   = document.getElementById('reservations-tbody');

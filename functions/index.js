@@ -886,6 +886,8 @@ exports.reconcileBookedSlots = onSchedule({ schedule: "every 6 hours", timeZone:
     const have = await db.collection("booked_slots").get();
     let removed = 0, added = 0;
     for (const doc of have.docs) {
+        // 외부 예약 막기 슬롯(네이버·스페이스클라우드 등, 관리자가 직접 넣은 것)은 reservations 와 짝이 없어도 지우지 않는다
+        if (doc.data().external === true) continue;
         if (!want.has(doc.id)) { await doc.ref.delete(); removed++; }
         else want.delete(doc.id);
     }
