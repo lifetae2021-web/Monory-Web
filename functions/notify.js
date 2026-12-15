@@ -24,8 +24,8 @@ function newReservationMessage(r) {
     if (Array.isArray(r.visitSource) && r.visitSource.length) lines.push(`방문 경로: ${r.visitSource.join(", ")}`);
     if (r.requests) lines.push(`요청: ${r.requests}`);
     lines.push("", r.optCleaning
-        ? "관리자 페이지에서 승인하면 고객에게 확정 문자가 갑니다. (청소 대행 결제 건이라 보증금·환급 계좌 없음)"
-        : "관리자 페이지에서 승인하면 고객에게 확정 문자가 갑니다. (환급 계좌는 관리자 페이지에서 확인)");
+        ? "관리자 페이지에서 승인하면 고객에게 승인 안내 문자가 갑니다. (청소 대행 결제 건이라 보증금 없음)"
+        : "관리자 페이지에서 승인하면 고객에게 청소 보증금 입금 안내 문자가 갑니다. (환급 계좌는 관리자 페이지에서 확인)");
     return lines.join("\n");
 }
 

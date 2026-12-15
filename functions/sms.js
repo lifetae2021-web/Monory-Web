@@ -44,8 +44,9 @@ async function getBalance({ apiKey, apiSecret }) {
 }
 
 // ── 템플릿 ──────────────────────────────────────────────────
-// 확정/전날 안내 문구(출입 비밀번호, 보증금 계좌 등 민감한 내용 포함)는 코드에 넣지 않고
+// 전날 안내 문구(출입 비밀번호 등 민감한 내용 포함)는 코드에 넣지 않고
 // Firestore system_state/sms_templates 문서(서버만 읽을 수 있음)에 저장한다. 문서가 없으면 아래 기본 문구를 쓴다.
+// 승인 안내 문자는 템플릿을 쓰지 않는다(approvedText). 보증금 입금 계좌는 admin_private/deposit_account 문서에서 읽는다.
 // 사용 가능한 치환 문구: {이름} {일시} {상품} {인원} {결제금액} {문의번호}
 function fmtDate(d) {
     const m = String(d || "").match(/(\d{2})\.(\d{1,2})\.(\d{1,2})\s*(\(.\))?/);
@@ -87,24 +88,67 @@ function summaryLines(r) {
     ];
 }
 
-function approvedText(r, tpl) {
-    if (tpl) return renderTemplate(tpl, r);
-    const lines = [
-        "[모노리] 예약이 확정되었습니다.",
+// ── 청소 보증금 ─────────────────────────────────────────────
+// 인원에 따라 받는다(청소 대행 요금과 같은 구간). 청소 대행을 결제한 예약은 보증금을 받지 않는다.
+const DEPOSIT_TIERS = [{ upTo: 10, amount: 50000 }, { upTo: Infinity, amount: 100000 }];
+const DEPOSIT_PAY_WINDOW_MS = 24 * 60 * 60 * 1000;   // 승인 후 입금 기한
+const DEPOSIT_TIER_NOTE = "10인 이하 5만원 · 11인 이상 10만원";
+
+function depositAmount(r) {
+    if (!r || r.optCleaning) return 0;
+    const g = Number(r.guestCount) || 1;
+    return DEPOSIT_TIERS.find((t) => g <= t.upTo).amount;
+}
+
+// 한국 시간 기준 "12월 16일(수) 15:30"
+function fmtDeadline(ms) {
+    const d = new Date(ms + 9 * 60 * 60 * 1000);
+    const p2 = (n) => String(n).padStart(2, "0");
+    return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일(${"일월화수목금토"[d.getUTCDay()]}) ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}`;
+}
+
+const toMs = (t) => (t && typeof t.toMillis === "function" ? t.toMillis() : (Number(t) || 0));
+
+// 승인 안내 문자. 예약 확정 문자는 운영자가 보증금 입금을 확인한 뒤 직접 보낸다.
+//  - 일반 예약: 인원에 맞는 청소 보증금 입금 안내 (account: { bank, account, holder } — 관리자 페이지에서 등록)
+//  - 청소 대행 결제 예약: 보증금이 없으므로 '보증금'이라는 말을 쓰지 않고 입금할 금액이 없다고만 안내
+function approvedText(r, account) {
+    const head = [
+        "[모노리] 예약이 승인되었습니다.",
         "",
         `${r.guestName || "고객"}님, 예약해 주셔서 감사합니다.`,
         ...summaryLines(r),
-        `■ 결제: ${won(r.totalAmount)}`,
-        "",
-        "■ 오시는 길",
-        ADDRESS,
-        DIRECTIONS,
-        "",
-        "이용 전날 출입 방법과 이용 안내를 다시 보내드립니다.",
-        refundPolicy,
-        `문의 ${CONTACT}`,
     ];
-    return lines.join("\n");
+    const tail = ["이용 전날 출입 방법과 이용 안내를 다시 보내드립니다.", refundPolicy, `문의 ${CONTACT}`];
+
+    if (r.optCleaning) {
+        return [
+            ...head,
+            `■ 결제: ${won(r.totalAmount)} (청소 대행 포함)`,
+            "",
+            "청소 대행을 신청하셔서 따로 입금하실 금액은 없습니다.",
+            ...tail,
+        ].join("\n");
+    }
+
+    const amount = Number(r.depositAmount) || depositAmount(r);
+    const dueMs = toMs(r.depositDueAt) || (toMs(r.approvedAt) || Date.now()) + DEPOSIT_PAY_WINDOW_MS;
+    const acc = account && account.bank && account.account
+        ? `${account.bank} ${account.account}${account.holder ? ` (예금주 ${account.holder})` : ""}`
+        : `아래 번호로 문의해 주세요`;
+    return [
+        ...head,
+        "",
+        "아래 계좌로 청소 보증금을 입금해 주세요.",
+        `■ 청소 보증금: ${won(amount)}${r.guestCount ? ` (${r.guestCount}명 기준)` : ""}`,
+        `  ${DEPOSIT_TIER_NOTE}`,
+        `■ 입금 계좌: ${acc}`,
+        `■ 입금 기한: ${fmtDeadline(dueMs)}까지 (승인 후 24시간 이내)`,
+        "※ 예약자 성함으로 입금해 주세요.",
+        "",
+        "보증금은 이용 후 공간 상태를 확인한 뒤, 예약 때 입력하신 계좌로 전액 환급해 드립니다.",
+        ...tail,
+    ].join("\n");
 }
 
 function reminderText(r, tpl) {
@@ -151,5 +195,5 @@ function rejectedText(r) {
 
 module.exports = {
     SMS_FROM, CONTACT, ADDRESS, normalizePhone, sendSms, getBalance, renderTemplate, reservationFields, fmtDate,
-    approvedText, reminderText, cancelledText, rejectedText,
+    approvedText, reminderText, cancelledText, rejectedText, depositAmount, DEPOSIT_PAY_WINDOW_MS,
 };

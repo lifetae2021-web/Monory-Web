@@ -679,7 +679,19 @@ exports.notifyCancelledReservation = onDocumentUpdated(
     }
 );
 
-// 승인(대기 → 승인) 시 예약 확정 문자
+// 청소 보증금 입금 계좌 (admin_private/deposit_account: { bank, account, holder }). 관리자 페이지 > 예약 관리에서 등록한다.
+async function loadDepositAccount() {
+    try {
+        const d = await admin.firestore().collection("admin_private").doc("deposit_account").get();
+        const a = d.exists ? d.data() : null;
+        return a && a.bank && a.account ? a : null;
+    } catch (e) {
+        console.warn("보증금 입금 계좌 조회 실패:", e.message);
+        return null;
+    }
+}
+
+// 승인(대기 → 승인) 시 승인 안내 문자 (일반 예약은 청소 보증금 입금 안내 포함). 확정 문자는 운영자가 직접 보낸다.
 exports.notifyApprovedReservation = onDocumentUpdated(
     { document: "reservations/{resId}", region: "asia-northeast3", secrets: NOTIFY_SECRETS },
     async (event) => {
@@ -688,31 +700,41 @@ exports.notifyApprovedReservation = onDocumentUpdated(
         if (!before || !after) return;
         if (before.approvalStatus === "approved" || after.approvalStatus !== "approved") return;
         if (after.status !== "paid" || after.confirmSmsSentAt) return;
-        const tpl = await loadSmsTemplates();
-        const ok = await pushSms(after, sms.approvedText(after, tpl.confirm), "예약 확정");
+        const account = after.optCleaning ? null : await loadDepositAccount();
+        const ok = await pushSms(after, sms.approvedText(after, account), after.optCleaning ? "예약 승인" : "예약 승인·보증금 안내");
+        // confirmSmsSentAt: 승인 안내 문자를 보낸 시각 (같은 문자가 두 번 나가지 않게 막는 표시)
         if (ok) await event.data.after.ref.update({ confirmSmsSentAt: admin.firestore.FieldValue.serverTimestamp() });
     }
 );
 
 
 // ── 8. 예약 승인 / 거절 ──────────────────────────────────────
-// 결제 후 예약은 "승인 대기"(approvalStatus: pending)로 들어오고, 관리자가 승인하면 확정 문자가 나간다.
+// 결제 후 예약은 "승인 대기"(approvalStatus: pending)로 들어오고, 관리자가 승인하면 승인 안내 문자가 나간다.
+// 일반 예약은 승인할 때 인원에 맞는 청소 보증금(depositAmount)과 입금 기한(depositDueAt, 24시간)을 예약에 적어 둔다.
 // approvalStatus 가 없는 예전 예약은 확정된 것으로 본다.
 exports.approveReservation = onCall(async (request) => {
     await assertAdmin(request);
     const { reservationId } = request.data || {};
     if (typeof reservationId !== "string") throw new HttpsError("invalid-argument", "요청이 올바르지 않습니다.");
     const ref = admin.firestore().collection("reservations").doc(reservationId);
+    const account = await loadDepositAccount();
     await admin.firestore().runTransaction(async (tx) => {
         const snap = await tx.get(ref);
         if (!snap.exists) throw new HttpsError("not-found", "예약을 찾을 수 없습니다.");
         const r = snap.data();
         if (r.status !== "paid") throw new HttpsError("failed-precondition", "결제완료 상태의 예약만 승인할 수 있습니다.");
         if (r.approvalStatus === "approved") throw new HttpsError("failed-precondition", "이미 승인된 예약입니다.");
+        const deposit = sms.depositAmount(r);
+        if (deposit > 0 && !account) throw new HttpsError("failed-precondition", "청소 보증금 입금 계좌가 등록되어 있지 않습니다. 예약 관리 화면에서 입금 계좌를 먼저 등록해 주세요.");
         tx.update(ref, {
             approvalStatus: "approved",
             approvedAt: admin.firestore.FieldValue.serverTimestamp(),
             approvedBy: String(request.auth.uid),
+            ...(deposit > 0 ? {
+                depositAmount: deposit,
+                depositDueAt: admin.firestore.Timestamp.fromMillis(Date.now() + sms.DEPOSIT_PAY_WINDOW_MS),
+                depositPaid: false,
+            } : {}),
         });
     });
     return { success: true };
