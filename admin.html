@@ -2978,13 +2978,49 @@
         //  - 청소 대행 결제 예약: 보증금 없이 승인 안내만
         //  예약 확정 문자는 자동으로 나가지 않는다. 입금을 확인한 뒤 운영자가 직접 보낸다.
         function approveReservation(docId, cleaning) {
-            const msg = cleaning
-                ? '이 예약을 승인하시겠습니까?\n청소 대행 결제 건이라 보증금 안내 없이 승인 안내 문자만 발송됩니다.'
-                : '이 예약을 승인하시겠습니까?\n승인하면 고객에게 청소 보증금 입금 안내 문자가 발송됩니다. (입금 기한: 승인 후 24시간)';
-            if (!confirm(msg)) return;
-            firebase.functions().httpsCallable('approveReservation')({ reservationId: docId })
-              .then(() => alert(cleaning ? '승인되었습니다. 고객에게 승인 안내 문자가 발송됩니다.' : '승인되었습니다. 고객에게 청소 보증금 입금 안내 문자가 발송됩니다.\n입금되면 예약 아래의 [보증금 입금 확인]을 눌러 주세요.'))
-              .catch(e => alert('승인 실패: ' + e.message));
+            // 먼저 서버에 "승인하면 나갈 문자"를 물어 그대로 보여 주고, 확인을 누르면 그때 승인한다
+            const fn = firebase.functions().httpsCallable('approveReservation');
+            const wait = adminToast('승인 문자 미리보기를 불러오는 중...', { type: 'info', sticky: true });
+            firebase.functions().httpsCallable('previewApprovalSms')({ reservationId: docId }).then(res => {
+                wait.remove();
+                const d = res.data || {};
+                if (!d.text) { alert('승인 실패: 문자 미리보기를 불러오지 못했습니다.'); return; }
+                showSmsPreview({
+                    title: '승인하면 이 문자가 발송됩니다',
+                    to: `${d.name || ''} ${d.to || ''}`.trim(),
+                    text: d.text,
+                    note: d.deposit > 0 ? '입금 기한은 승인 버튼을 누른 시각부터 24시간으로 계산됩니다. 예약 확정 문자는 자동으로 나가지 않습니다.' : '예약 확정 문자는 자동으로 나가지 않습니다.',
+                    okLabel: '승인하고 문자 보내기',
+                    onOk: () => fn({ reservationId: docId })
+                        .then(() => alert(d.deposit > 0 ? '승인되었습니다. 문자가 발송됩니다.\n입금되면 예약 아래의 [보증금 입금 확인]을 눌러 주세요.' : '승인되었습니다. 문자가 발송됩니다.'))
+                        .catch(e => alert('승인 실패: ' + e.message)),
+                });
+            }).catch(e => { wait.remove(); alert('승인 실패: ' + e.message); });
+        }
+
+        // 문자 미리보기 창 (사이트 안 창). 확인을 눌러야 onOk 가 실행된다
+        function showSmsPreview(o) {
+            const esc = v => String(v == null ? '' : v).replace(/[&<>]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;' }[c]));
+            const ov = document.createElement('div');
+            ov.style.cssText = 'position:fixed;inset:0;z-index:99990;background:rgba(0,0,0,0.65);display:flex;align-items:center;justify-content:center;padding:16px;';
+            ov.innerHTML = `<div role="dialog" aria-modal="true" style="width:min(100%,460px);max-height:90vh;display:flex;flex-direction:column;background:#161616;border:1px solid rgba(255,255,255,0.14);border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,0.6);">
+                <div style="padding:16px 18px 10px;">
+                    <div style="font-weight:700;font-size:1rem;color:#fff;"><i class="fa-solid fa-mobile-screen-button" style="color:var(--accent-gold);margin-right:6px;"></i>${esc(o.title)}</div>
+                    <div style="margin-top:4px;font-size:0.82rem;color:var(--text-secondary);">받는 사람: ${esc(o.to)}</div>
+                </div>
+                <div style="margin:0 18px;padding:14px;overflow:auto;background:#0d0d0d;border:1px solid rgba(255,255,255,0.1);border-radius:10px;white-space:pre-wrap;word-break:break-word;font-size:0.88rem;line-height:1.6;color:#eee;">${esc(o.text)}</div>
+                ${o.note ? `<div style="padding:10px 18px 0;font-size:0.78rem;color:var(--text-secondary);line-height:1.5;">${esc(o.note)}</div>` : ''}
+                <div style="display:flex;gap:8px;padding:14px 18px 18px;">
+                    <button type="button" data-cancel style="flex:1;padding:11px;border-radius:9px;border:1px solid var(--border-color);background:transparent;color:var(--text-secondary);font-size:0.92rem;cursor:pointer;">취소</button>
+                    <button type="button" data-ok style="flex:2;padding:11px;border-radius:9px;border:none;background:#22c55e;color:#06250f;font-weight:700;font-size:0.92rem;cursor:pointer;">${esc(o.okLabel || '확인')}</button>
+                </div></div>`;
+            const close = () => { ov.remove(); document.removeEventListener('keydown', onKey); };
+            const onKey = (e) => { if (e.key === 'Escape') close(); };
+            ov.querySelector('[data-cancel]').onclick = close;
+            ov.querySelector('[data-ok]').onclick = (e) => { e.target.disabled = true; close(); o.onOk && o.onOk(); };
+            ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
+            document.addEventListener('keydown', onKey);
+            document.body.appendChild(ov);
         }
 
         // 청소 보증금 입금 상태 한 줄 (승인할 때 서버가 depositAmount 를 적어 둔 예약만 표시)

@@ -1282,7 +1282,7 @@
                                         <input type="checkbox" id="opt-cleaning" onchange="calculatePrice()">
                                         <div class="addon-body">
                                             <div class="addon-head"><span class="addon-name">청소 대행</span><span class="addon-price" id="opt-cleaning-price">+50,000원</span></div>
-                                            <p class="addon-desc">모든 청소는 모노리에게 맡겨주세요!<br>청소 대행과 보증금은 별도입니다.<br>10인 이하 50,000원 · 20인 이하 100,000원</p>
+                                            <p class="addon-desc">모든 청소는 모노리에게 맡겨주세요!<br>청소 대행을 신청하시면 청소 보증금은 받지 않습니다.<br>10인 이하 50,000원 · 20인 이하 100,000원</p>
                                         </div>
                                     </label>
                                 </div>
@@ -1943,7 +1943,8 @@
             const refundHolder = document.getElementById('s2-holder').value.trim();
             const visitSource  = Array.from(document.querySelectorAll('input[name="s2-source"]:checked')).map(cb => cb.value);
             if (!usagePurpose) { alert('사용 용도를 작성해주세요.'); return; }
-            if ((!refundBank || refundAccount.length < 8 || !refundHolder)) { alert('청소 보증금 반환 계좌(은행명, 계좌번호, 예금주)를 정확히 입력해주세요.'); return; }
+            const cleaningChosen = !!document.getElementById('opt-cleaning')?.checked;   // 청소 대행이면 보증금·환급 계좌 없음
+            if (!cleaningChosen && (!refundBank || refundAccount.length < 8 || !refundHolder)) { alert('청소 보증금 반환 계좌(은행명, 계좌번호, 예금주)를 정확히 입력해주세요.'); return; }
             if (visitSource.length === 0) { alert('방문 경로를 한 가지 이상 선택해주세요.'); return; }
 
             const pkg        = document.getElementById('booking-package').value;
@@ -1987,7 +1988,7 @@
                     optPartition: !!document.getElementById('opt-partition')?.checked, optCleaning: !!document.getElementById('opt-cleaning')?.checked,
                     saveProfile: !!document.getElementById('s2-save-profile')?.checked,
                     usagePurpose: usagePurpose, visitSource: visitSource,
-                    refundBank: refundBank, refundAccount: refundAccount, refundHolder: refundHolder
+                    refundBank: cleaningChosen ? '' : refundBank, refundAccount: cleaningChosen ? '' : refundAccount, refundHolder: cleaningChosen ? '' : refundHolder
                 })).data;
             } catch (e) {
                 resetPayBtn();
@@ -2461,6 +2462,8 @@
             // 추가 옵션 (서버 요금표와 같은 값). 쿠폰 할인은 옵션 금액에는 적용되지 않는다
             const optPartition = document.getElementById('opt-partition')?.checked ? 20000 : 0;
             const optCleaning  = document.getElementById('opt-cleaning')?.checked ? (guestCount <= 10 ? 50000 : 100000) : 0;
+            const refundGroup = document.getElementById('s2-refund-group');
+            if (refundGroup) refundGroup.style.display = optCleaning > 0 ? 'none' : '';
             const cleaningLabel = document.getElementById('opt-cleaning-price');
             if (cleaningLabel) cleaningLabel.innerText = '+' + (guestCount <= 10 ? 50000 : 100000).toLocaleString() + '원';
 

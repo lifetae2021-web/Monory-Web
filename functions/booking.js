@@ -77,12 +77,15 @@ function normalizeInput(input, nowMs) {
     const visitSource = Array.isArray(i.visitSource) ? i.visitSource.filter((v) => typeof v === "string").map((v) => v.trim().slice(0, 30)).filter(Boolean).slice(0, 10) : [];
     if (!visitSource.length) fail("방문 경로를 한 가지 이상 선택해 주세요.");
 
-    // 청소 대행과 보증금은 별도이므로 환급 계좌는 항상 받는다
-    const refundBank = str(i.refundBank, 30, "환급 은행", { required: true });
-    const refundAccount = str(i.refundAccount, 20, "환급 계좌번호", { required: true });
-    const refundHolder = str(i.refundHolder, 30, "환급 예금주", { required: true });
-    if (refundAccount.length < 8) fail("환급 계좌번호를 정확히 입력해 주세요.");
-    const refund = { bank: refundBank, account: refundAccount, holder: refundHolder };
+    // 청소 대행을 결제한 예약은 청소 보증금을 받지 않으므로 환급 계좌도 받지 않는다 (2026-12-15 결정)
+    let refund = null;
+    if (i.optCleaning !== true) {
+        const refundBank = str(i.refundBank, 30, "환급 은행", { required: true });
+        const refundAccount = str(i.refundAccount, 20, "환급 계좌번호", { required: true });
+        const refundHolder = str(i.refundHolder, 30, "환급 예금주", { required: true });
+        if (refundAccount.length < 8) fail("환급 계좌번호를 정확히 입력해 주세요.");
+        refund = { bank: refundBank, account: refundAccount, holder: refundHolder };
+    }
 
     const guestCount = Number(i.guestCount);
     if (!Number.isInteger(guestCount) || guestCount < 1 || guestCount > MAX_GUESTS) fail(`인원은 1~${MAX_GUESTS}명까지 가능합니다.`);
@@ -305,9 +308,10 @@ async function finalizeIntent(db, { merchantUid, uid = null, impUid = null, paym
     if (it.saveProfile) {
         await profileRef.set({
             name: it.reservation.guestName, phone: it.reservation.phone, visitSource: it.reservation.visitSource || [],
-            bank: it.refund ? it.refund.bank : "", account: it.refund ? it.refund.account : "", holder: it.refund ? it.refund.holder : "",
+            // 청소 대행 예약은 환급 계좌를 받지 않는다. 그때는 예전에 저장해 둔 계좌를 지우지 않고 그대로 둔다
+            ...(it.refund ? { bank: it.refund.bank, account: it.refund.account, holder: it.refund.holder } : {}),
             updatedAt: admin.firestore.Timestamp.fromMillis(nowMs),
-        }).catch(warn("저장 정보"));
+        }, { merge: true }).catch(warn("저장 정보"));
     } else {
         await profileRef.delete().catch(warn("저장 정보 삭제"));
     }

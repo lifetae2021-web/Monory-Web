@@ -718,6 +718,7 @@ exports.approveReservation = onCall(async (request) => {
     if (typeof reservationId !== "string") throw new HttpsError("invalid-argument", "요청이 올바르지 않습니다.");
     const ref = admin.firestore().collection("reservations").doc(reservationId);
     const account = await loadDepositAccount();
+
     await admin.firestore().runTransaction(async (tx) => {
         const snap = await tx.get(ref);
         if (!snap.exists) throw new HttpsError("not-found", "예약을 찾을 수 없습니다.");
@@ -738,6 +739,24 @@ exports.approveReservation = onCall(async (request) => {
         });
     });
     return { success: true };
+});
+
+// 승인 문자 미리보기: 아무것도 바꾸지 않고, 승인하면 나갈 문자 내용만 돌려준다 (입금 기한은 지금 시각 기준).
+// 승인 함수와 이름을 따로 둔 이유: 이 함수가 아직 배포되지 않았을 때 미리보기 요청이 실제 승인으로 처리되는 일을 막기 위해서다.
+exports.previewApprovalSms = onCall(async (request) => {
+    await assertAdmin(request);
+    const { reservationId } = request.data || {};
+    if (typeof reservationId !== "string") throw new HttpsError("invalid-argument", "요청이 올바르지 않습니다.");
+    const snap = await admin.firestore().collection("reservations").doc(reservationId).get();
+    if (!snap.exists) throw new HttpsError("not-found", "예약을 찾을 수 없습니다.");
+    const r = snap.data();
+    if (r.status !== "paid") throw new HttpsError("failed-precondition", "결제완료 상태의 예약만 승인할 수 있습니다.");
+    if (r.approvalStatus === "approved") throw new HttpsError("failed-precondition", "이미 승인된 예약입니다.");
+    const deposit = sms.depositAmount(r);
+    const account = deposit > 0 ? await loadDepositAccount() : null;
+    if (deposit > 0 && !account) throw new HttpsError("failed-precondition", "청소 보증금 입금 계좌가 등록되어 있지 않습니다. 예약 관리 화면에서 입금 계좌를 먼저 등록해 주세요.");
+    const text = sms.approvedText({ ...r, depositAmount: deposit, depositDueAt: Date.now() + sms.DEPOSIT_PAY_WINDOW_MS }, account);
+    return { text, to: r.phone || "", name: r.guestName || "", deposit };
 });
 
 // 승인 거절: 포트원에서 전액 환불 + 예약 취소 + 포인트/쿠폰 복구. (고객 문자는 취소 트리거가 보낸다)
