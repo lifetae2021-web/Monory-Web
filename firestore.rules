@@ -135,7 +135,13 @@ service cloud.firestore {
     match /reviews/{docId} {
       allow read: if true;
       // 본인 명의로만 작성 (남의 이름으로 리뷰 작성 불가)
-      allow create: if isAuthor(request.resource.data);
+      // 예외: 관리자는 외부(네이버 등)에서 옮겨 온 후기를 직접 등록할 수 있다. 이런 후기는 external == true 이고
+      // 회원(authorId)·예약(resId)과 이어지지 않아 리뷰 쿠폰 지급 대상이 아니다.
+      allow create: if isAuthor(request.resource.data)
+                    || (isGeneralAdmin()
+                        && request.resource.data.external == true
+                        && !('authorId' in request.resource.data)
+                        && !('resId' in request.resource.data));
       allow update, delete: if isGeneralAdmin() || isAuthor(resource.data);
     }
 

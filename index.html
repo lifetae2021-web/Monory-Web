@@ -38,6 +38,29 @@
         #booking-package-note { margin-top: 8px; font-size: 0.8rem; line-height: 1.5; color: #777; word-break: keep-all; }
         #booking-package-note:empty { display: none; }
         #booking-package-note b { color: #1a1a1a; margin-right: 4px; }
+        /* 후기: 출처 배지, 긴 본문 펼치기, 더보기 버튼 */
+        .rv-source { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: rgba(3, 199, 90, 0.15); color: #2ee27f; font-size: 0.7rem; font-weight: 700; letter-spacing: 0; vertical-align: 1px; }
+        .rv-card-text.open { display: block; -webkit-line-clamp: unset; overflow: visible; }
+        .rv-toggle { align-self: flex-start; background: none; border: 0; padding: 0; color: var(--accent-gold); font-size: 0.82rem; cursor: pointer; text-decoration: underline; }
+        .rv-more-btn { background: none; border: 1px solid var(--accent-gold); color: var(--accent-gold); border-radius: 999px; padding: 12px 28px; font-size: 0.95rem; cursor: pointer; }
+        .rv-more-btn:hover { background: rgba(212, 175, 55, 0.1); }
+        /* 예약 달력의 마감 표시: 전체 마감은 흐리게 + "마감", 일부 마감은 작은 뱃지 */
+        .bg-calendar .cal-day { position: relative; }
+        .bg-calendar .cal-day .cal-badge { position: absolute; left: 0; right: 0; bottom: 3px; text-align: center; font-size: 0.56rem; font-weight: 700; line-height: 1; letter-spacing: -0.03em; pointer-events: none; }
+        .bg-calendar .cal-day.cal-partial .cal-badge { color: #d97706; }
+        .bg-calendar .cal-day.cal-full { color: #bbb !important; background: #f5f5f5; text-decoration: line-through; text-decoration-color: #ccc; }
+        .bg-calendar .cal-day.cal-full .cal-badge { color: #ef4444; text-decoration: none; display: inline-block; }
+        .bg-calendar .cal-day.selected .cal-badge { color: #fff; }
+        .bg-calendar .cal-day.cal-full.selected { background: #999; border-color: #999; box-shadow: none; color: #fff !important; }
+        .cal-legend { display: flex; gap: 14px; justify-content: center; margin-top: 12px; font-size: 0.76rem; color: #888; }
+        .cal-legend b { font-weight: 700; }
+        #selected-date-rate { display: none; margin-top: 6px; font-size: 0.8rem; color: #b45309; }
+        #booking-closed-msg { display: none; margin-bottom: 16px; padding: 12px 14px; border-radius: 8px; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; font-size: 0.9rem; font-weight: 600; text-align: center; }
+        #btn-process-payment:disabled { opacity: 0.45; cursor: not-allowed; }
+        #s2-deposit-note { margin: 0 0 10px; padding: 10px 12px; border-radius: 8px; background: #fff8e6; border: 1px solid #f0d58a; color: #6b5200; font-size: 0.84rem; line-height: 1.5; word-break: keep-all; }
+        #s2-deposit-note:empty { display: none; }
+        .pricing-note .pricing-guest-note { display: block; margin-top: 6px; font-size: 0.82rem; }
+        .pricing-note .pricing-guest-note:empty { display: none; }
     </style>
 </head>
 
@@ -395,7 +418,7 @@
 
             <div style="display: flex; justify-content: center;">
                 <div class="pricing-note">
-                    <span>최대 20인 기준<br>8인 초과 시 1인당 <strong>10,000원</strong> 추가</span>
+                    <span>최대 20인 기준<br><span id="pricing-guest-base">8</span>인 초과 시 1인당 <strong id="pricing-guest-extra">10,000원</strong> 추가<span class="pricing-guest-note" id="pricing-guest-note"></span></span>
                 </div>
             </div>
 
@@ -419,6 +442,9 @@
             
             <div class="reviews-grid" id="reviews-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px;">
                 <p style="text-align:center; grid-column: 1/-1; color:#888;">리뷰를 불러오는 중입니다...</p>
+            </div>
+            <div id="reviews-more-wrap" style="display:none; text-align:center; margin-top:28px;">
+                <button type="button" id="reviews-more-btn" class="rv-more-btn">후기 더보기</button>
             </div>
         </div>
     </section>
@@ -1049,47 +1075,76 @@
                     if (typeof renderGallery === 'function') renderGallery(photos);
                 });
 
-                // 리뷰 모음 실시간 로딩
-                db.collection("reviews").orderBy('createdAt', 'desc').limit(6).onSnapshot((snapshot) => {
+                // 리뷰 모음 실시간 로딩: 처음에는 6개만 보여 주고 "더보기"를 누르면 전부 보여 준다
+                const REVIEW_FIRST = 6;
+                let reviewDocs = [], reviewShowAll = false;
+                const rvEsc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+                function renderReviews() {
                     const grid = document.getElementById('reviews-grid');
+                    const moreWrap = document.getElementById('reviews-more-wrap');
                     if (!grid) return;
-                    if (snapshot.empty) {
+                    if (!reviewDocs.length) {
                         grid.innerHTML = '<p style="text-align:center; grid-column: 1/-1; color:#aaa;">아직 등록된 리뷰가 없습니다. 첫 리뷰의 주인공이 되어보세요!</p>';
+                        if (moreWrap) moreWrap.style.display = 'none';
                         return;
                     }
-                    grid.innerHTML = '';
-                    const esc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-                    snapshot.forEach(doc => {
-                        const data = doc.data();
+                    const list = reviewShowAll ? reviewDocs : reviewDocs.slice(0, REVIEW_FIRST);
+                    grid.innerHTML = list.map(data => {
                         const rating = Math.max(1, Math.min(5, Number(data.rating) || 5));
                         const stars = '<i class="fa-solid fa-star"></i>'.repeat(rating) + '<i class="fa-regular fa-star" style="opacity:.35"></i>'.repeat(5 - rating);
                         const photos = Array.isArray(data.photoUrls) && data.photoUrls.length ? data.photoUrls : (data.photoUrl ? [data.photoUrl] : []);
                         let dateStr = '';
-                        if (data.createdAt) {
+                        if (data.createdAt && data.createdAt.toDate) {
                             const d = data.createdAt.toDate();
                             dateStr = d.getFullYear() + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + String(d.getDate()).padStart(2, '0');
                         }
                         const photoHtml = photos.length ? `
                             <div class="rv-card-photo">
-                                <img src="${esc(photos[0])}" alt="이용 후기 사진" loading="lazy">
+                                <img src="${rvEsc(photos[0])}" alt="이용 후기 사진" loading="lazy">
                                 ${photos.length > 1 ? `<span class="rv-more"><i class="fa-regular fa-images"></i> ${photos.length}</span>` : ''}
                             </div>` : '';
-                        grid.insertAdjacentHTML('beforeend', `
+                        // 출처 배지 (네이버 리뷰 등 외부에서 옮겨 온 후기)
+                        const sourceHtml = data.source ? `<span class="rv-source">${rvEsc(data.source)}</span>` : '';
+                        return `
                             <article class="rv-card">
                                 ${photoHtml}
                                 <div class="rv-card-body">
-                                    <div class="rv-card-stars">${stars}</div>
-                                    <p class="rv-card-text">${esc(data.content)}</p>
+                                    <div class="rv-card-stars">${stars}${sourceHtml}</div>
+                                    <p class="rv-card-text">${rvEsc(data.content)}</p>
+                                    <button type="button" class="rv-toggle" style="display:none;">더보기</button>
                                     <div class="rv-card-foot">
                                         <div class="rv-card-user">
-                                            <img src="${esc(data.authorProfile || 'assets/favicon.png')}" alt="">
-                                            <span>${esc(data.authorName)}</span>
+                                            <img src="${rvEsc(data.authorProfile || 'assets/favicon.png')}" alt="">
+                                            <span>${rvEsc(data.authorName)}</span>
                                         </div>
                                         <span class="rv-card-date">${dateStr}</span>
                                     </div>
                                 </div>
-                            </article>`);
+                            </article>`;
+                    }).join('');
+                    // 본문이 5줄을 넘겨 잘린 후기에만 펼치기 버튼을 보여 준다
+                    grid.querySelectorAll('.rv-card').forEach(card => {
+                        const text = card.querySelector('.rv-card-text'), btn = card.querySelector('.rv-toggle');
+                        if (text.scrollHeight > text.clientHeight + 2) btn.style.display = 'inline-block';
+                        btn.addEventListener('click', () => {
+                            const open = text.classList.toggle('open');
+                            btn.textContent = open ? '접기' : '더보기';
+                        });
                     });
+                    if (moreWrap) {
+                        const hidden = reviewDocs.length - REVIEW_FIRST;
+                        moreWrap.style.display = hidden > 0 ? 'block' : 'none';
+                        document.getElementById('reviews-more-btn').textContent = reviewShowAll ? '후기 접기' : `후기 더보기 (+${hidden})`;
+                    }
+                }
+                document.getElementById('reviews-more-btn')?.addEventListener('click', () => {
+                    reviewShowAll = !reviewShowAll;
+                    renderReviews();
+                    if (!reviewShowAll) document.getElementById('reviews')?.scrollIntoView({ block: 'start' });
+                });
+                db.collection("reviews").orderBy('createdAt', 'desc').limit(200).onSnapshot((snapshot) => {
+                    reviewDocs = snapshot.docs.map(doc => doc.data());
+                    renderReviews();
                 });
             }
         });
@@ -1185,6 +1240,7 @@
                                     <div class="day-name" style="color: #3b82f6;">토</div>
                                     <!-- Days generated by JS -->
                                 </div>
+                                <div class="cal-legend"><span><b style="color:#d97706;">일부마감</b> 일부 타임만 예약 가능</span><span><b style="color:#ef4444;">마감</b> 예약 불가</span></div>
 
                                 <!-- 시간제 이용 시간 선택을 좌측 달력 아래로 이동 -->
                                 <div id="group-hourly-select" class="option-group" style="display:none; margin-top: 30px; padding-top: 20px; border-top: 1px dashed rgba(0,0,0,0.1);">
@@ -1248,9 +1304,11 @@
                             <!-- Right: Options -->
                             <div class="booking-options-section">
                                 <div id="booking-notice"></div>
+                                <div id="booking-closed-msg">해당 날짜는 모든 타임이 마감되었습니다.</div>
                                 <div class="option-group">
                                     <label>선택한 날짜</label>
                                     <div id="selected-date-display" style="font-size: 1.05rem; font-weight: bold; padding: 12px 15px; background: rgba(212, 175, 55, 0.05); border-radius: 8px; color: var(--accent-gold); border: 1px solid rgba(212, 175, 55, 0.3);">우측 달력에서 날짜를 선택해주세요.</div>
+                                    <div id="selected-date-rate"></div>
                                 </div>
 
                                 <div class="option-group">
@@ -1280,7 +1338,7 @@
                                         <input type="number" id="guest-count" value="8" min="1" max="20" readonly>
                                         <button id="guest-plus"><i class="fa-solid fa-plus"></i></button>
                                     </div>
-                                    <div class="guest-info-text">* 기본 6인 + 2인 무료 추가 이벤트 진행 중 (8인까지 기본요금)<br>* 8인 초과 시 1인당 10,000원 추가결제</div>
+                                    <div class="guest-info-text" id="guest-info-text">* 기본 6인 + 2인 무료 추가 이벤트 진행 중 (8인까지 기본요금)<br>* 8인 초과 시 1인당 10,000원 추가결제</div>
                                 </div>
 
                                 <div class="option-group" style="margin-top:20px;">
@@ -1442,6 +1500,7 @@
 
                         <!-- 청소 보증금 반환 계좌 (청소 대행을 선택하면 보증금을 받지 않으므로 숨김) -->
                         <div class="s2-group" id="s2-refund-group">
+                            <p id="s2-deposit-note"></p>
                             <label>청소 보증금 반환 계좌 <span class="required">*</span></label>
                             <p style="font-size:0.76rem;color:#888;margin:0 0 8px;line-height:1.4;">보증금은 이용 후 확인을 거쳐 아래 계좌로 환급해 드립니다. 환급 후 지체 없이 파기됩니다.</p>
                             <div id="s2-bank-chips" class="bank-chips">
@@ -1578,9 +1637,21 @@
         });
 
         // ── 예약 모달 단계 전환 ──────────────────────────────────────
+        // 예약자 정보를 적기 전에 로그인부터 확인한다 (정보·계좌를 다 적은 뒤 결제 단계에서 막히지 않도록)
+        function requireLoginForBooking() {
+            let me = null;
+            try { me = JSON.parse(localStorage.getItem('monory_user') || 'null'); } catch (e) {}
+            if (me && me.kakaoId) return true;
+            alert('예약 진행을 위해 카카오 로그인이 필요합니다.');
+            if (typeof openModal === 'function' && document.getElementById('loginModal')) openModal('loginModal');
+            return false;
+        }
+
         function goToStep2() {
             if (!selectedDateObj) { alert('캘린더에서 예약하실 날짜를 지정해주세요.'); return; }
             if (!checkAvailabilityReady()) return;
+            if (dayStatus(selectedDateObj) === 'full') { alert('해당 날짜는 모든 타임이 마감되었습니다. 다른 날짜를 선택해 주세요.'); return; }
+            if (!requireLoginForBooking()) return;
             
             let pkgName = '', pkgSub = '', pkgLabel = '패키지';
             let totalAmount = parseInt(document.getElementById('summary-total-price').innerText.replace(/[^0-9]/g, ''));
@@ -1948,7 +2019,7 @@
 
             // 결제 전에 서버 로그인과 예약 현황을 확인한다 (둘 중 하나라도 없으면 결제로 넘어가지 않는다)
             if (!checkAvailabilityReady()) return;
-            if (!(await ensureFirebaseSession())) { alert('로그인 정보를 확인할 수 없습니다. 로그아웃 후 카카오로 다시 로그인해 주세요.'); return; }
+            if (!(await ensureFirebaseSession())) { alert('예약 진행을 위해 카카오 로그인이 필요합니다.'); if (document.getElementById('loginModal')) openModal('loginModal'); return; }
 
             const usagePurpose = document.getElementById('s2-purpose').value.trim();
             const refundBank   = document.getElementById('s2-bank').value.trim();
@@ -2231,7 +2302,7 @@
                 noteEl.textContent = '';
                 MonoryPackages.KEYS.forEach(key => {
                     const note = pkgConfig.packages[key].note;
-                    if (!note) return;
+                    if (!note || pkgFor(key, selectedDateObj).changed) return;
                     const line = document.createElement('div');
                     const b = document.createElement('b');
                     b.textContent = MonoryPackages.NAMES[key];
@@ -2249,13 +2320,74 @@
                 packagePrices[key] = { weekday: p.weekday, weekend: p.weekend };
                 const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
                 set('pkg-time-' + key, p.timeText);
-                set('pkg-note-' + key, p.note);
+                set('pkg-note-' + key, p.changed ? '' : p.note);
                 set('pkg-weekday-' + key, p.weekday.toLocaleString() + '원');
                 set('pkg-weekend-' + key, p.weekend.toLocaleString() + '원');
             });
             renderNotices();
+            renderGuestInfo();
+            const depEl = document.getElementById('s2-deposit-note');
+            if (depEl) depEl.textContent = pkgConfig.depositNote;
             refreshPackageOptions();
+            renderCalendar(currentCalDate);
+            if (selectedDateObj) isWeekend = dayRateFor(selectedDateObj).weekend;
             if (selectedDateObj) checkAndDisablePackages(toDateKey(selectedDateObj.getFullYear(), selectedDateObj.getMonth(), selectedDateObj.getDate()));
+        }
+
+        // 그 날짜의 요금 구분(주말 요금 여부·이유)과 기본 인원
+        function dayRateFor(dateObj) {
+            return MonoryPackages.dayRate(pkgConfig, dateObj.getFullYear(), dateObj.getMonth() + 1, dateObj.getDate());
+        }
+        function guestRule(dateObj) {
+            const dt = dateObj || new Date();
+            return MonoryPackages.resolveGuests(pkgConfig, dt.getFullYear(), dt.getMonth() + 1, dt.getDate());
+        }
+        let guestCountTouched = false;   // 고객이 인원을 직접 바꾸기 전에는 그 날짜의 기본 인원에 맞춰 둔다
+        function renderGuestInfo() {
+            const today = guestRule(null), sel = guestRule(selectedDateObj);
+            const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+            set('pricing-guest-base', today.base);
+            set('pricing-guest-extra', today.extra.toLocaleString() + '원');
+            set('pricing-guest-note', today.changed ? '' : today.note);
+            const info = document.getElementById('guest-info-text');
+            if (info) {
+                info.textContent = '';
+                const lines = ['* ' + sel.base + '인까지 기본요금', '* ' + sel.base + '인 초과 시 1인당 ' + sel.extra.toLocaleString() + '원 추가결제'];
+                if (sel.note && !sel.changed) lines.push(sel.note);
+                lines.forEach((t, i) => { if (i) info.appendChild(document.createElement('br')); info.appendChild(document.createTextNode(t)); });
+            }
+            const input = document.getElementById('guest-count');
+            if (input && !guestCountTouched) input.value = sel.base;
+            // 평일(월~목)인데 주말 요금이 적용되는 날은 이유를 알려 준다
+            const rateEl = document.getElementById('selected-date-rate');
+            if (rateEl) {
+                const r = selectedDateObj ? dayRateFor(selectedDateObj) : null;
+                const dow = selectedDateObj ? selectedDateObj.getDay() : -1;
+                const show = r && r.weekend && dow >= 1 && dow <= 4;
+                rateEl.textContent = show ? '※ ' + (r.name ? r.name + ' — ' : '') + '주말 요금이 적용되는 날입니다.' : '';
+                rateEl.style.display = show ? 'block' : 'none';
+            }
+        }
+
+        // 달력 한 칸의 마감 상태: 'full'(패키지·시간제 모두 불가) / 'partial'(일부 패키지 마감) / 'open'
+        function dayStatus(dateObj) {
+            if (!availabilityReady) return 'open';
+            const closed = MonoryPackages.KEYS.filter(key => { const r = pkgRange(key, dateObj); return hasBookingConflict(dateObj, r[0], r[1]); }).length;
+            if (!closed) return 'open';
+            if (closed < MonoryPackages.KEYS.length) return 'partial';
+            // 패키지는 다 막혔어도 시간제(최소 3시간)가 들어갈 자리가 남아 있으면 일부 마감으로 본다
+            for (let h = HOURLY_FIRST; h <= HOURLY_GRID_LAST; h++) {
+                if (!hasBookingConflict(dateObj, h, h + HOURLY_MIN)) return 'partial';
+            }
+            return 'full';
+        }
+        // 선택한 날짜가 전체 마감이면 안내를 띄우고 다음 단계 버튼을 막는다
+        function updateClosedState() {
+            const full = !!selectedDateObj && dayStatus(selectedDateObj) === 'full';
+            const msg = document.getElementById('booking-closed-msg');
+            if (msg) msg.style.display = full ? 'block' : 'none';
+            const btn = document.getElementById('btn-process-payment');
+            if (btn) btn.disabled = full;
         }
 
         function loadPackageConfig() {
@@ -2342,6 +2474,8 @@
             const [y, m, d] = dateKey.split('-').map(Number);
             const dateObj = new Date(y, m - 1, d);
             refreshPackageOptions();
+            renderGuestInfo();
+            updateClosedState();
             const opts = sel.options;
             for (let i = 0; i < opts.length; i++) {
                 const v = opts[i].value;
@@ -2356,8 +2490,6 @@
             calculatePrice();
         }
 
-        const extraPersonPrice = 10000;
-        const basePersonCount  = 8;
 
         let selectedDateObj  = null;
         let isWeekend        = false;
@@ -2393,11 +2525,23 @@
                 } else {
                     if (cellDate.getDay() === 0) dayDiv.style.color = '#ef4444';
                     if (cellDate.getDay() === 6) dayDiv.style.color = '#3b82f6';
+                    // 공휴일·주말 요금 지정일(평일)은 일요일처럼 빨간색으로
+                    const rate = MonoryPackages.dayRate(pkgConfig, year, month + 1, i);
+                    if (rate.weekend && rate.reason !== 'weekend') { dayDiv.style.color = '#ef4444'; if (rate.name) dayDiv.title = rate.name; }
+                    const status = dayStatus(cellDate);
+                    if (status !== 'open') {
+                        dayDiv.classList.add(status === 'full' ? 'cal-full' : 'cal-partial');
+                        const badge = document.createElement('span');
+                        badge.className = 'cal-badge';
+                        badge.textContent = status === 'full' ? '마감' : '일부마감';
+                        dayDiv.appendChild(badge);
+                    }
+                    if (selectedDateObj && cellDate.getTime() === selectedDateObj.getTime()) dayDiv.classList.add('selected');
                     dayDiv.addEventListener('click', () => {
                         document.querySelectorAll('.cal-day').forEach(d => d.classList.remove('selected'));
                         dayDiv.classList.add('selected');
                         selectedDateObj = cellDate;
-                        isWeekend = (cellDate.getDay() === 0 || cellDate.getDay() === 5 || cellDate.getDay() === 6);
+                        isWeekend = rate.weekend;   // 금·토·일 + 공휴일 + 관리자가 정한 주말 요금 적용일
                         const yy = String(year).slice(-2);
                         const mm = String(month + 1).padStart(2, '0');
                         const dd = String(i).padStart(2, '0');
@@ -2424,11 +2568,11 @@
             });
             document.getElementById('guest-minus')?.addEventListener('click', () => {
                 const input = document.getElementById('guest-count');
-                if (parseInt(input.value) > 1) { input.value = parseInt(input.value) - 1; calculatePrice(); }
+                if (parseInt(input.value) > 1) { input.value = parseInt(input.value) - 1; guestCountTouched = true; calculatePrice(); }
             });
             document.getElementById('guest-plus')?.addEventListener('click', () => {
                 const input = document.getElementById('guest-count');
-                if (parseInt(input.value) < 20) { input.value = parseInt(input.value) + 1; calculatePrice(); }
+                if (parseInt(input.value) < 20) { input.value = parseInt(input.value) + 1; guestCountTouched = true; calculatePrice(); }
             });
             document.getElementById('booking-package')?.addEventListener('change', calculatePrice);
 
@@ -2542,7 +2686,8 @@
             }
 
             let extraPrice = 0;
-            if (guestCount > basePersonCount) extraPrice = (guestCount - basePersonCount) * extraPersonPrice;
+            const gRule = guestRule(selectedDateObj);
+            if (guestCount > gRule.base) extraPrice = (guestCount - gRule.base) * gRule.extra;
 
             const baseTotal = basePrice + extraPrice;
 

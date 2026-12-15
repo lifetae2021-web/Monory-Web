@@ -1,4 +1,4 @@
-// 패키지(데이·나이트·올나잇) 시간·요금·안내 문구 설정
+// 패키지(데이·나이트·올나잇) 시간·요금·안내 문구, 기본 인원, 주말 요금 적용일 설정
 //
 //  - 관리자 페이지 > 콘텐츠 편집에서 저장한 값(Firestore: monory_config/packages)을 읽어서 쓴다.
 //    저장된 값이 없거나 잘못된 값이면 아래 DEFAULTS 로 대신한다.
@@ -12,9 +12,33 @@
 })(typeof self !== 'undefined' ? self : this, function () {
     const KEYS = ['day', 'night', 'allnight'];
     const NAMES = { day: '데이', night: '나이트', allnight: '올나잇' };
-    const LIMITS = { START_MAX: 33, END_MAX: 36, HOURS_MAX: 24, PRICE_MIN: 10000, PRICE_MAX: 3000000, NOTE_MAX: 200, NOTICE_MAX: 300 };
+    const LIMITS = {
+        START_MAX: 33, END_MAX: 36, HOURS_MAX: 24, PRICE_MIN: 10000, PRICE_MAX: 3000000, NOTE_MAX: 200, NOTICE_MAX: 300,
+        GUEST_BASE_MIN: 1, GUEST_BASE_MAX: 20, EXTRA_MIN: 0, EXTRA_MAX: 100000, SPECIAL_DAYS_MAX: 200,
+    };
+
+    // 주말 요금을 적용하는 공휴일 (대체공휴일 포함). 금·토·일은 원래 주말 요금이라 평일(월~목)에 오는 날만 실제로 영향을 준다.
+    // 해가 바뀌면 다음 해 목록을 여기에 추가한다. 빠졌거나 틀린 날은 관리자 페이지 > 주말 요금 적용일에서 바로 고칠 수 있다.
+    const HOLIDAYS = {
+        '2026-12-25': '성탄절',
+        '2027-01-01': '신정',
+        '2027-02-05': '설날 연휴', '2027-02-06': '설날', '2027-02-07': '설날 연휴', '2027-02-08': '설날 대체공휴일',
+        '2027-03-01': '삼일절',
+        '2027-05-05': '어린이날',
+        '2027-05-13': '부처님오신날',
+        '2027-06-06': '현충일',
+        '2027-07-17': '제헌절',
+        '2027-08-15': '광복절', '2027-08-16': '광복절 대체공휴일',
+        '2027-09-14': '추석 연휴', '2027-09-15': '추석', '2027-09-16': '추석 연휴',
+        '2027-10-03': '개천절', '2027-10-04': '개천절 대체공휴일',
+        '2027-10-09': '한글날', '2027-10-11': '한글날 대체공휴일',
+        '2027-12-25': '성탄절', '2027-12-27': '성탄절 대체공휴일',
+    };
 
     // change: { from: 'YYYY-MM-DD', start, end } → 이용 날짜가 from 이후인 예약부터 시간이 바뀐다 (없으면 null)
+    // 공휴일은 아니지만 해마다 주말 요금을 적용하는 날 ('MM-DD')
+    const YEARLY_PEAK = { '10-31': '할로윈', '12-24': '크리스마스 이브', '12-31': '연말' };
+
     const DEFAULTS = {
         packages: {
             day:      { start: 10, end: 17, weekday: 70000,  weekend: 100000, note: '', change: null },
@@ -26,11 +50,23 @@
             },
         },
         notice: { bannerOn: false, bannerText: '', bookingOn: false, bookingText: '' },
+        // 기본 인원(이 인원까지 추가 요금 없음)과 초과 1인당 추가 요금. change: { from, base } → from 이후 이용분부터 기본 인원이 바뀐다
+        guests: {
+            base: 8, extra: 10000,
+            note: '※ 2027년 1월 이용 건부터 기본 인원 6인 (12월까지는 8인까지 기본요금)',
+            change: { from: '2027-01-01', base: 6 },
+        },
+        // 관리자가 직접 정한 날: { 'YYYY-MM-DD': 'weekend' | 'weekday' }. weekend = 주말 요금 적용, weekday = 평일 요금 적용(공휴일·주말이어도)
+        specialDays: {},
+        // 예약 2단계 환급 계좌 칸 위에 보이는 청소 보증금 안내 (실제 보증금 금액은 서버 코드 functions/sms.js 가 정한다)
+        depositNote: '청소 보증금: 10인 이하 50,000원 / 11인 이상 100,000원 · 예약 승인 후 24시간 내 입금',
     };
 
     const isInt = (v) => typeof v === 'number' && Number.isInteger(v);
     const validRange = (s, e) => isInt(s) && isInt(e) && s >= 0 && s <= LIMITS.START_MAX && e > s && e <= LIMITS.END_MAX && e - s <= LIMITS.HOURS_MAX;
     const validPrice = (p) => isInt(p) && p >= LIMITS.PRICE_MIN && p <= LIMITS.PRICE_MAX;
+    const validGuestBase = (n) => isInt(n) && n >= LIMITS.GUEST_BASE_MIN && n <= LIMITS.GUEST_BASE_MAX;
+    const validExtra = (p) => isInt(p) && p >= LIMITS.EXTRA_MIN && p <= LIMITS.EXTRA_MAX;
     const text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
     function validDate(s) {
@@ -73,6 +109,30 @@
             bookingOn: n.bookingOn === true,
             bookingText: text(n.bookingText, LIMITS.NOTICE_MAX),
         };
+        const g = src.guests && typeof src.guests === 'object' ? src.guests : null;
+        const dg = DEFAULTS.guests;
+        if (!g) {
+            out.guests = Object.assign({}, dg, { change: Object.assign({}, dg.change) });
+        } else {
+            let gChange = null;
+            if (Object.prototype.hasOwnProperty.call(g, 'change')) {
+                if (g.change && typeof g.change === 'object' && validDate(g.change.from) && validGuestBase(g.change.base)) gChange = { from: g.change.from, base: g.change.base };
+            } else {
+                gChange = Object.assign({}, dg.change);
+            }
+            out.guests = {
+                base: validGuestBase(g.base) ? g.base : dg.base,
+                extra: validExtra(g.extra) ? g.extra : dg.extra,
+                note: typeof g.note === 'string' ? text(g.note, LIMITS.NOTE_MAX) : dg.note,
+                change: gChange,
+            };
+        }
+        out.specialDays = {};
+        const sd = src.specialDays && typeof src.specialDays === 'object' ? src.specialDays : DEFAULTS.specialDays;
+        Object.keys(sd).sort().slice(0, LIMITS.SPECIAL_DAYS_MAX).forEach((k) => {
+            if (validDate(k) && (sd[k] === 'weekend' || sd[k] === 'weekday')) out.specialDays[k] = sd[k];
+        });
+        out.depositNote = typeof src.depositNote === 'string' ? text(src.depositNote, LIMITS.NOTE_MAX) : DEFAULTS.depositNote;
         return out;
     }
 
@@ -100,5 +160,34 @@
         };
     }
 
-    return { KEYS, NAMES, LIMITS, DEFAULTS, sanitize, resolve, hourText, hourShort, validRange, validPrice, validDate };
+    // 이용 날짜에 적용되는 기본 인원·추가 요금
+    function resolveGuests(cfg, y, m, d) {
+        const g = (cfg && cfg.guests) || DEFAULTS.guests;
+        let base = g.base, changed = false;
+        if (g.change && y != null && (y + '-' + pad(m) + '-' + pad(d)) >= g.change.from) { base = g.change.base; changed = true; }
+        return { base, extra: g.extra, note: g.note, changed };
+    }
+
+    // 그 날짜의 요금 구분: { weekend: 주말 요금 여부, reason: 'special' | 'holiday' | 'weekend' | 'weekday', name: 공휴일 이름 }
+    // 순서: 관리자가 정한 날 → 공휴일 → 해마다 주말 요금인 날(10/31, 12/24, 12/31) → 공휴일 전날 → 금·토·일
+    function dayRate(cfg, y, m, d) {
+        const ymd = y + '-' + pad(m) + '-' + pad(d);
+        const special = cfg && cfg.specialDays && cfg.specialDays[ymd];
+        const peak = YEARLY_PEAK[pad(m) + '-' + pad(d)];
+        if (special) return { weekend: special === 'weekend', reason: 'special', name: HOLIDAYS[ymd] || peak || '' };
+        if (HOLIDAYS[ymd]) return { weekend: true, reason: 'holiday', name: HOLIDAYS[ymd] };
+        if (peak) return { weekend: true, reason: 'holiday', name: peak };
+        // 공휴일 전날(다음 날이 쉬는 날)도 주말 요금
+        const nx = new Date(Date.UTC(y, m - 1, d + 1));
+        const eve = HOLIDAYS[nx.getUTCFullYear() + '-' + pad(nx.getUTCMonth() + 1) + '-' + pad(nx.getUTCDate())];
+        if (eve) return { weekend: true, reason: 'holiday', name: eve + ' 전날' };
+        const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+        const weekend = dow === 0 || dow === 5 || dow === 6;
+        return { weekend, reason: weekend ? 'weekend' : 'weekday', name: '' };
+    }
+
+    return {
+        KEYS, NAMES, LIMITS, DEFAULTS, HOLIDAYS, YEARLY_PEAK, sanitize, resolve, resolveGuests, dayRate, hourText, hourShort,
+        validRange, validPrice, validDate, validGuestBase, validExtra,
+    };
 });

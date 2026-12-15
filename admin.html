@@ -72,10 +72,10 @@
                 <a href="#" class="nav-link" onclick="showSection('cleaning')" id="nav-cleaning"><i class="fa-solid fa-broom"></i> 청소 매뉴얼</a>
             </li>
             <li class="nav-item">
-                <a href="#" class="nav-link" onclick="showSection('cms')" id="nav-cms"><i class="fa-solid fa-pen-to-square"></i> 콘텐츠 편집 (CMS)</a>
+                <a href="#" class="nav-link" onclick="showSection('reviews')" id="nav-reviews"><i class="fa-solid fa-star"></i> 후기 관리</a>
             </li>
-            <li class="nav-item" style="margin-top: auto; position: absolute; bottom: 20px; width: 100%;">
-                <a href="#" class="nav-link"><i class="fa-solid fa-gear"></i> 시스템 설정</a>
+            <li class="nav-item">
+                <a href="#" class="nav-link" onclick="showSection('cms')" id="nav-cms"><i class="fa-solid fa-pen-to-square"></i> 콘텐츠 편집 (CMS)</a>
             </li>
         </ul>
         <!-- Version Display -->
@@ -306,11 +306,42 @@
                         <tbody id="xb-tbody"><tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-secondary);">불러오는 중...</td></tr></tbody>
                     </table>
                 </div>
+                <!-- 통합 마감 달력: 모노리 사이트 예약과 외부 마감을 한 달력에서 색으로 본다 -->
+                <div id="xbcal" style="margin-top:26px; padding-top:20px; border-top:1px solid var(--border-color);">
+                    <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+                        <div style="display:flex; align-items:center; gap:10px;">
+                            <button type="button" class="xbcal-nav" onclick="xbCalMove(-1)" aria-label="이전 달"><i class="fa-solid fa-chevron-left"></i></button>
+                            <strong id="xbcal-title" style="min-width:110px; text-align:center;"></strong>
+                            <button type="button" class="xbcal-nav" onclick="xbCalMove(1)" aria-label="다음 달"><i class="fa-solid fa-chevron-right"></i></button>
+                        </div>
+                        <div class="xbcal-legend">
+                            <span><i class="xbcal-dot site"></i>모노리 사이트</span><span><i class="xbcal-dot naver"></i>네이버</span><span><i class="xbcal-dot spacecloud"></i>스페이스클라우드</span><span><i class="xbcal-dot etc"></i>기타</span>
+                        </div>
+                    </div>
+                    <div class="xbcal-grid" id="xbcal-grid"></div>
+                    <p style="font-size:0.78rem; color:var(--text-secondary); margin:10px 0 0;">날짜를 누르면 위의 마감 추가 칸에 그 날짜가 들어갑니다. 사이트 예약은 결제된 예약만 표시됩니다.</p>
+                </div>
             </div>
             <style>
                 /* 전화번호: 길게 누르면 문자 보내기 버튼. 글자 선택·기본 메뉴가 뜨지 않게 한다 */
                 .res-phone { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; cursor:pointer; }
                 .xb-field { display:flex; flex-direction:column; gap:6px; font-size:0.8rem; color:var(--text-secondary); }
+                .xbcal-nav { background:none; border:1px solid var(--border-color); color:var(--text-primary, #eee); border-radius:8px; width:32px; height:32px; cursor:pointer; }
+                .xbcal-legend { display:flex; flex-wrap:wrap; gap:12px; font-size:0.8rem; color:var(--text-secondary); }
+                .xbcal-dot { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:5px; vertical-align:-1px; }
+                .xbcal-dot.site, .xbcal-chip.site { background:#D4AF37; color:#1a1a1a; }
+                .xbcal-dot.naver, .xbcal-chip.naver { background:#22c55e; color:#06240f; }
+                .xbcal-dot.spacecloud, .xbcal-chip.spacecloud { background:#a78bfa; color:#1c1240; }
+                .xbcal-dot.etc, .xbcal-chip.etc { background:#94a3b8; color:#0f172a; }
+                .xbcal-grid { display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); gap:4px; }
+                .xbcal-grid .xbcal-head { text-align:center; font-size:0.78rem; color:var(--text-secondary); padding:4px 0; }
+                .xbcal-cell { min-height:74px; border:1px solid var(--border-color); border-radius:8px; padding:5px; cursor:pointer; overflow:hidden; }
+                .xbcal-cell.empty { border:0; cursor:default; }
+                .xbcal-cell.today { border-color:var(--accent-gold); }
+                .xbcal-cell.past { opacity:0.45; }
+                .xbcal-cell .xbcal-num { font-size:0.8rem; margin-bottom:3px; }
+                .xbcal-chip { display:block; font-size:0.66rem; font-weight:700; line-height:1.35; border-radius:4px; padding:1px 4px; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+                @media (max-width: 700px) { .xbcal-cell { min-height:58px; padding:3px; } .xbcal-chip { font-size:0.58rem; padding:1px 2px; } }
                 .xb-field input, .xb-field select { background:rgba(255,255,255,0.04); border:1px solid var(--border-color); border-radius:8px; color:var(--text-primary); padding:9px 10px; font-size:0.92rem; min-width:130px; color-scheme:dark; }
                 .xb-btn { background:var(--accent-gold); color:#111; border:none; border-radius:8px; padding:10px 16px; font-weight:600; cursor:pointer; }
                 .xb-btn:disabled { opacity:0.5; cursor:default; }
@@ -454,6 +485,7 @@
                         </div>
                         <button type="button" id="btn-revert" class="save-btn" style="background: var(--bg-secondary); border: 1px solid var(--accent-gold); color: var(--accent-gold);"><i class="fa-solid fa-rotate-left"></i> 이 버전으로 되돌리기</button>
                     </div>
+                    <p style="margin:12px 0 0; font-size:0.8rem; color:var(--text-secondary); line-height:1.5;">아래의 메인 문구·ABOUT US·오시는 길 등을 저장할 때마다 버전이 하나씩 쌓입니다. 그 뒤로 저장한 적이 없으면 목록의 마지막 날짜가 그대로입니다. 패키지·공지 설정은 여기 버전과 별개로 바로 저장됩니다.</p>
                 </div>
             </div>
 
@@ -694,6 +726,40 @@
                     <form id="pkgcfg-form">
                         <div id="pkgcfg-packages"></div>
 
+                        <h3 class="pkgcfg-h">기본 인원·추가 요금 <span>기본 인원까지는 추가 요금이 없습니다</span></h3>
+                        <div class="pkgcfg-card" id="pkgcfg-guests">
+                            <div class="pkgcfg-grid">
+                                <label>기본 인원 (명)<input type="number" class="edit-input" id="pkgcfg-guest-base" min="1" max="20" step="1"></label>
+                                <label>초과 1인당 추가 요금 (원)<input type="number" class="edit-input" id="pkgcfg-guest-extra" min="0" max="100000" step="1000"></label>
+                            </div>
+                            <label class="pkgcfg-wide">한 줄 안내 문구 (요금 안내와 예약 창에 보입니다. 바뀐 뒤 날짜에는 자동으로 안 보입니다)<input type="text" class="edit-input" id="pkgcfg-guest-note" maxlength="200"></label>
+                            <div class="pkgcfg-change">
+                                <label class="pkgcfg-switch"><input type="checkbox" id="pkgcfg-guest-change-on"> 정한 날짜 이용분부터 기본 인원 바꾸기</label>
+                                <div class="pkgcfg-grid" id="pkgcfg-guest-change" style="grid-template-columns:repeat(2, minmax(0, 1fr));">
+                                    <label>이 날짜 이용분부터<input type="date" class="edit-input" id="pkgcfg-guest-change-from"></label>
+                                    <label>바뀐 기본 인원 (명)<input type="number" class="edit-input" id="pkgcfg-guest-change-base" min="1" max="20" step="1"></label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <h3 class="pkgcfg-h">주말 요금 적용일 <span>금·토·일, 공휴일과 그 전날, 10/31·12/24·12/31은 자동으로 주말 요금입니다. 그 밖의 날은 여기서 정합니다</span></h3>
+                        <div class="pkgcfg-card">
+                            <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end;">
+                                <label class="pkgcfg-wide" style="margin:0;">날짜<input type="date" class="edit-input" id="pkgcfg-special-date"></label>
+                                <label class="pkgcfg-wide" style="margin:0;">적용 요금<select class="edit-input" id="pkgcfg-special-type"><option value="weekend">주말 요금</option><option value="weekday">평일 요금</option></select></label>
+                                <button type="button" class="xb-btn" onclick="pkgCfgSpecialAdd()"><i class="fa-solid fa-plus"></i> 날짜 추가</button>
+                            </div>
+                            <div id="pkgcfg-special-list" style="margin-top:14px;"></div>
+                            <p style="margin:14px 0 6px; font-size:0.8rem; color:var(--text-secondary);">자동으로 주말 요금이 되는 평일: 공휴일, 공휴일 전날, 10/31·12/24·12/31 (앞으로 1년). 평일 요금으로 받으려면 "평일 요금으로"를 누르세요.</p>
+                            <div id="pkgcfg-holiday-list"></div>
+                        </div>
+
+                        <h3 class="pkgcfg-h">청소 보증금 안내 <span>예약 2단계의 환급 계좌 칸 위에 보입니다</span></h3>
+                        <div class="pkgcfg-notice">
+                            <input type="text" id="pkgcfg-deposit-note" class="edit-input" maxlength="200">
+                        </div>
+                        <p style="margin:6px 0 0; font-size:0.78rem; color:var(--text-secondary);">안내 문구만 바뀝니다. 승인 문자에 나가는 실제 보증금 금액(10인 이하 5만 원·11인 이상 10만 원)은 서버 코드에 있어 여기서 바뀌지 않습니다.</p>
+
                         <h3 class="pkgcfg-h">상단 공지 배너 <span>사이트 첫 화면 맨 위에 한 줄로 보입니다</span></h3>
                         <div class="pkgcfg-notice">
                             <label class="pkgcfg-switch"><input type="checkbox" id="pkgcfg-banner-on"> 표시</label>
@@ -725,6 +791,10 @@
                         .pkgcfg-h { margin:22px 0 10px; font-size:0.95rem; color:var(--accent-gold); }
                         .pkgcfg-h span { margin-left:8px; font-size:0.8rem; font-weight:400; color:var(--text-secondary); }
                         .pkgcfg-notice { display:flex; gap:12px; align-items:center; }
+                        .pkgcfg-day { display:inline-flex; align-items:center; gap:8px; margin:0 8px 8px 0; padding:6px 10px; border:1px solid var(--border-color); border-radius:8px; font-size:0.82rem; }
+                        .pkgcfg-day.weekend { border-color:rgba(245,158,11,0.5); color:#f59e0b; }
+                        .pkgcfg-day.weekday { border-color:rgba(96,165,250,0.5); color:#60a5fa; }
+                        .pkgcfg-day button { background:none; border:0; color:inherit; cursor:pointer; font-size:0.8rem; text-decoration:underline; padding:0; }
                         @media (max-width: 700px) {
                             .pkgcfg-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
                             .pkgcfg-change .pkgcfg-grid { grid-template-columns:1fr; }
@@ -1114,6 +1184,54 @@
         </div>
 
         <!-- ============================
+             후기 관리 섹션 (reviews 컬렉션: 목록·직접 등록·수정·삭제)
+             외부(네이버 등)에서 옮겨 온 후기는 external: true, source(출처 태그)로 구분한다.
+             회원이 쓴 후기의 쿠폰 지급(서버 grantReviewCoupon)은 여기서 건드리지 않는다.
+             ============================ -->
+        <div class="content-area" id="section-reviews" style="display:none;">
+            <style>
+                #section-reviews .rvm-form { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px 12px; }
+                #section-reviews .rvm-form label { display:flex; flex-direction:column; gap:5px; font-size:0.8rem; color:var(--text-secondary); min-width:0; }
+                #section-reviews .rvm-form .wide { grid-column:1 / -1; }
+                #section-reviews .edit-input, #section-reviews .edit-textarea { margin:0; width:100%; box-sizing:border-box; }
+                #section-reviews .rvm-item { border:1px solid var(--border-color); border-radius:10px; padding:14px; margin-bottom:10px; }
+                #section-reviews .rvm-head { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin-bottom:8px; font-size:0.88rem; }
+                #section-reviews .rvm-stars { color:var(--accent-gold); letter-spacing:1px; }
+                #section-reviews .rvm-tag { padding:2px 8px; border-radius:999px; font-size:0.72rem; font-weight:700; background:rgba(3,199,90,0.15); color:#2ee27f; }
+                #section-reviews .rvm-tag.member { background:rgba(212,175,55,0.15); color:var(--accent-gold); }
+                #section-reviews .rvm-text { margin:0; font-size:0.9rem; line-height:1.6; white-space:pre-wrap; word-break:break-word; color:var(--text-primary, #eee); }
+                #section-reviews .rvm-actions { margin-left:auto; display:flex; gap:8px; }
+                #section-reviews .rvm-actions button { background:none; border:1px solid var(--border-color); color:var(--text-secondary); border-radius:7px; padding:5px 10px; font-size:0.8rem; cursor:pointer; }
+                #section-reviews .rvm-actions button.del { border-color:rgba(239,68,68,0.4); color:#ef4444; }
+                @media (max-width: 700px) { #section-reviews .rvm-form { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+            </style>
+            <div class="panel" style="margin-bottom:20px;">
+                <div class="panel-header" style="border-bottom:1px solid var(--border-color); padding-bottom:14px; margin-bottom:18px;">
+                    <h2 class="panel-title"><i class="fa-solid fa-pen" style="color:var(--accent-gold); margin-right:8px;"></i><span id="rvm-form-title">후기 직접 등록</span></h2>
+                </div>
+                <form id="rvm-form" class="rvm-form">
+                    <label>작성자명<input type="text" id="rvm-name" class="edit-input" maxlength="30" placeholder="예: 김**"></label>
+                    <label>별점<select id="rvm-rating" class="edit-input"><option value="5">★★★★★ 5</option><option value="4">★★★★ 4</option><option value="3">★★★ 3</option><option value="2">★★ 2</option><option value="1">★ 1</option></select></label>
+                    <label>작성일<input type="date" id="rvm-date" class="edit-input"></label>
+                    <label>출처 태그<input type="text" id="rvm-source" class="edit-input" maxlength="20" list="rvm-source-list" placeholder="예: 네이버 리뷰"><datalist id="rvm-source-list"><option value="네이버 리뷰"><option value="스페이스클라우드 리뷰"><option value="카카오맵 리뷰"></datalist></label>
+                    <label class="wide">본문<textarea id="rvm-content" class="edit-textarea" maxlength="2000" style="height:120px;" placeholder="후기 내용을 그대로 옮겨 적어 주세요."></textarea></label>
+                    <div class="wide" style="display:flex; align-items:center; justify-content:flex-end; gap:12px;">
+                        <span id="rvm-msg" style="font-size:0.85rem; margin-right:auto;"></span>
+                        <button type="button" id="rvm-cancel" onclick="rvmReset()" style="display:none; background:none; border:1px solid var(--border-color); color:var(--text-secondary); border-radius:8px; padding:10px 14px; cursor:pointer;">수정 취소</button>
+                        <button type="submit" class="save-btn" id="rvm-save"><i class="fa-solid fa-check"></i> <span id="rvm-save-text">후기 등록</span></button>
+                    </div>
+                </form>
+                <p style="font-size:0.78rem; color:var(--text-secondary); margin:12px 0 0; line-height:1.5;">여기서 등록한 후기는 회원·예약과 이어지지 않아 리뷰 쿠폰이 나가지 않습니다. 다른 곳의 후기를 옮길 때는 작성자 이름을 일부 가려서(예: 김**) 적어 주세요.</p>
+            </div>
+            <div class="panel">
+                <div class="panel-header" style="border-bottom:1px solid var(--border-color); padding-bottom:14px; margin-bottom:18px;">
+                    <h2 class="panel-title"><i class="fa-solid fa-star" style="color:var(--accent-gold); margin-right:8px;"></i>후기 목록 <span id="rvm-count" style="margin-left:8px; font-size:0.85rem; color:var(--text-secondary); font-weight:400;"></span></h2>
+                </div>
+                <div id="rvm-list"><p style="text-align:center; padding:24px; color:var(--text-secondary);">불러오는 중...</p></div>
+            </div>
+        </div>
+
+        <!-- ============================
              청소 매뉴얼 섹션 (구역별 체크리스트, monory_config/cleaning_manual 에 저장)
              ============================ -->
         <div class="content-area" id="section-cleaning" style="display:none;">
@@ -1386,6 +1504,7 @@
             document.getElementById('section-stats') && (document.getElementById('section-stats').style.display = 'none');
             document.getElementById('section-parties') && (document.getElementById('section-parties').style.display = 'none');
             document.getElementById('section-cleaning') && (document.getElementById('section-cleaning').style.display = 'none');
+            document.getElementById('section-reviews') && (document.getElementById('section-reviews').style.display = 'none');
             const mainContent = document.querySelector('.content-area:not([id])');
             if (mainContent) mainContent.style.display = 'none';
 
@@ -1415,6 +1534,9 @@
             } else if (name === 'cleaning') {
                 document.getElementById('section-cleaning').style.display = 'block';
                 loadCleaningManual();
+            } else if (name === 'reviews') {
+                document.getElementById('section-reviews').style.display = 'block';
+                loadReviewAdmin();
             } else {
                 if (mainContent) mainContent.style.display = 'block';
             }
@@ -2679,6 +2801,130 @@
         // ────────────────────────────────────────────────────────────
         let reservationsUnsubscribe = null;
 
+        // ── 후기 관리 ─────────────────────────────────────────────
+        // reviews 컬렉션을 그대로 보여 주고, 외부(네이버 등) 후기를 직접 등록·수정·삭제한다.
+        // 직접 등록한 후기는 external: true 이고 authorId·resId 가 없어서 서버의 리뷰 쿠폰 지급 대상이 아니다.
+        let rvmUnsub = null, rvmDocs = [], rvmEditId = null;
+        const rvmEsc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const rvmDateStr = (ts) => { const d = ts && ts.toDate ? ts.toDate() : null; return d ? d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') : ''; };
+        function rvmMsg(text, ok) {
+            const el = document.getElementById('rvm-msg');
+            if (el) { el.textContent = text || ''; el.style.color = ok ? '#22c55e' : '#ef4444'; }
+        }
+        function loadReviewAdmin() {
+            const dateEl = document.getElementById('rvm-date');
+            if (dateEl && !dateEl.value) dateEl.value = rvmDateStr({ toDate: () => new Date() });
+            if (rvmUnsub || typeof firebase === 'undefined') return;
+            document.getElementById('rvm-form').addEventListener('submit', rvmSave);
+            rvmUnsub = firebase.firestore().collection('reviews').orderBy('createdAt', 'desc').onSnapshot((snap) => {
+                rvmDocs = snap.docs.map((d) => Object.assign({ _id: d.id }, d.data()));
+                rvmRender();
+            }, (e) => {
+                console.error(e);
+                document.getElementById('rvm-list').innerHTML = '<p style="text-align:center; padding:24px; color:#ef4444;">후기를 불러오지 못했습니다.</p>';
+            });
+        }
+        function rvmRender() {
+            const list = document.getElementById('rvm-list');
+            if (!list) return;
+            const ext = rvmDocs.filter((r) => r.external).length;
+            document.getElementById('rvm-count').textContent = '전체 ' + rvmDocs.length + '개 (회원 ' + (rvmDocs.length - ext) + ' · 직접 등록 ' + ext + ')';
+            if (!rvmDocs.length) { list.innerHTML = '<p style="text-align:center; padding:24px; color:var(--text-secondary);">등록된 후기가 없습니다.</p>'; return; }
+            list.innerHTML = rvmDocs.map((r) => {
+                const rating = Math.max(1, Math.min(5, Number(r.rating) || 5));
+                const photos = Array.isArray(r.photoUrls) ? r.photoUrls.length : 0;
+                return '<div class="rvm-item">'
+                    + '<div class="rvm-head">'
+                    + '<strong>' + rvmEsc(r.authorName || '-') + '</strong>'
+                    + '<span class="rvm-stars">' + '★'.repeat(rating) + '</span>'
+                    + '<span style="color:var(--text-secondary);">' + rvmDateStr(r.createdAt) + '</span>'
+                    + (r.external ? '<span class="rvm-tag">' + rvmEsc(r.source || '직접 등록') + '</span>' : '<span class="rvm-tag member">회원 후기</span>')
+                    + (photos ? '<span style="color:var(--text-secondary); font-size:0.8rem;"><i class="fa-regular fa-images"></i> ' + photos + '</span>' : '')
+                    + '<span class="rvm-actions"><button type="button" onclick="rvmEdit(\'' + rvmEsc(r._id) + '\')">수정</button><button type="button" class="del" onclick="rvmDelete(\'' + rvmEsc(r._id) + '\')">삭제</button></span>'
+                    + '</div><p class="rvm-text">' + rvmEsc(r.content) + '</p></div>';
+            }).join('');
+        }
+        function rvmReset() {
+            rvmEditId = null;
+            document.getElementById('rvm-form').reset();
+            document.getElementById('rvm-date').value = rvmDateStr({ toDate: () => new Date() });
+            document.getElementById('rvm-form-title').textContent = '후기 직접 등록';
+            document.getElementById('rvm-save-text').textContent = '후기 등록';
+            document.getElementById('rvm-cancel').style.display = 'none';
+            document.getElementById('rvm-source').disabled = false;
+        }
+        function rvmEdit(id) {
+            const r = rvmDocs.find((x) => x._id === id);
+            if (!r) return;
+            rvmEditId = id;
+            document.getElementById('rvm-name').value = r.authorName || '';
+            document.getElementById('rvm-rating').value = String(Math.max(1, Math.min(5, Number(r.rating) || 5)));
+            document.getElementById('rvm-date').value = rvmDateStr(r.createdAt);
+            document.getElementById('rvm-source').value = r.source || '';
+            // 회원이 쓴 후기에는 출처 태그를 붙이지 않는다 (외부 후기로 보이면 안 된다)
+            document.getElementById('rvm-source').disabled = !r.external;
+            document.getElementById('rvm-content').value = r.content || '';
+            document.getElementById('rvm-form-title').textContent = r.external ? '후기 수정' : '회원 후기 수정';
+            document.getElementById('rvm-save-text').textContent = '수정 저장';
+            document.getElementById('rvm-cancel').style.display = '';
+            rvmMsg('');
+            document.getElementById('rvm-form').scrollIntoView({ block: 'center', behavior: 'smooth' });
+        }
+        async function rvmSave(e) {
+            e.preventDefault();
+            const name = document.getElementById('rvm-name').value.trim();
+            const rating = Number(document.getElementById('rvm-rating').value);
+            const dateVal = document.getElementById('rvm-date').value;
+            const source = document.getElementById('rvm-source').value.trim();
+            const content = document.getElementById('rvm-content').value.trim();
+            if (!name) { rvmMsg('작성자명을 적어 주세요.'); return; }
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(dateVal)) { rvmMsg('작성일을 선택해 주세요.'); return; }
+            if (content.length < 5) { rvmMsg('본문을 5자 이상 적어 주세요.'); return; }
+            const [y, m, d] = dateVal.split('-').map(Number);
+            const editing = rvmEditId ? rvmDocs.find((x) => x._id === rvmEditId) : null;
+            // 같은 날짜의 후기끼리는 나중에 등록한 것이 위로 오도록 시각은 지금 시각을 쓴다 (수정할 때 날짜가 그대로면 원래 시각 유지)
+            const now = new Date();
+            let when = new Date(y, m - 1, d, now.getHours(), now.getMinutes(), now.getSeconds());
+            if (editing && rvmDateStr(editing.createdAt) === dateVal) when = editing.createdAt.toDate();
+            const ts = firebase.firestore.Timestamp.fromDate(when);
+            const btn = document.getElementById('rvm-save');
+            btn.disabled = true;
+            try {
+                const col = firebase.firestore().collection('reviews');
+                if (editing) {
+                    const patch = { authorName: name, rating, content, createdAt: ts, updatedAt: firebase.firestore.FieldValue.serverTimestamp() };
+                    if (editing.external) patch.source = source;
+                    await col.doc(rvmEditId).update(patch);
+                    rvmReset();
+                    rvmMsg('수정했습니다.', true);
+                } else {
+                    if (!source) { rvmMsg('출처 태그를 적어 주세요. (예: 네이버 리뷰)'); return; }
+                    await col.add({ external: true, source, authorName: name, authorProfile: '', rating, content, photoUrls: [], createdAt: ts });
+                    rvmReset();
+                    rvmMsg('등록했습니다. 사이트 후기에 바로 보입니다.', true);
+                }
+            } catch (err) {
+                console.error(err);
+                rvmMsg('저장하지 못했습니다: ' + (err.message || err));
+            } finally {
+                btn.disabled = false;
+            }
+        }
+        async function rvmDelete(id) {
+            const r = rvmDocs.find((x) => x._id === id);
+            if (!r) return;
+            const kind = r.external ? '직접 등록한 후기' : '회원이 쓴 후기';
+            if (!confirm(kind + '를 삭제할까요? 삭제하면 되돌릴 수 없습니다.\n\n' + (r.authorName || '-') + ' · ' + rvmDateStr(r.createdAt) + '\n' + String(r.content || '').slice(0, 80))) return;
+            try {
+                await firebase.firestore().collection('reviews').doc(id).delete();
+                if (rvmEditId === id) rvmReset();
+                rvmMsg('삭제했습니다.', true);
+            } catch (err) {
+                console.error(err);
+                rvmMsg('삭제하지 못했습니다: ' + (err.message || err));
+            }
+        }
+
         // ── 패키지·공지 설정 (콘텐츠 편집) ──────────────────────────
         // monory_config/packages 한 문서에 저장한다. 사이트 화면(index.html)과 서버 요금 계산(functions/booking.js)이 같은 문서를 읽는다.
         let pkgCfgDirty = false;   // 입력 중에는 실시간 값으로 덮어쓰지 않는다
@@ -2710,11 +2956,60 @@
                     + '<label>바뀐 종료 시간<select class="edit-input" data-f="changeEnd">' + pkgCfgHourOptions(1, L.END_MAX, c ? c.end : p.end) + '</select></label>'
                     + '</div></div></div>';
             }).join('');
+            const g = adminPkgConfig.guests;
+            document.getElementById('pkgcfg-guest-base').value = g.base;
+            document.getElementById('pkgcfg-guest-extra').value = g.extra;
+            document.getElementById('pkgcfg-guest-note').value = g.note;
+            document.getElementById('pkgcfg-guest-change-on').checked = !!g.change;
+            document.getElementById('pkgcfg-guest-change').style.display = g.change ? '' : 'none';
+            document.getElementById('pkgcfg-guest-change-from').value = g.change ? g.change.from : '';
+            document.getElementById('pkgcfg-guest-change-base').value = g.change ? g.change.base : g.base;
+            pkgCfgSpecial = Object.assign({}, adminPkgConfig.specialDays);
+            pkgCfgSpecialRender();
+            document.getElementById('pkgcfg-deposit-note').value = adminPkgConfig.depositNote;
             const n = adminPkgConfig.notice;
             document.getElementById('pkgcfg-banner-on').checked = n.bannerOn;
             document.getElementById('pkgcfg-banner-text').value = n.bannerText;
             document.getElementById('pkgcfg-booking-on').checked = n.bookingOn;
             document.getElementById('pkgcfg-booking-text').value = n.bookingText;
+        }
+        // 주말 요금 적용일: 화면에서 고친 목록(저장 전)
+        let pkgCfgSpecial = {};
+        const pkgCfgDayLabel = (ymd) => { const [y, m, d] = ymd.split('-').map(Number); return y + '.' + m + '.' + d + ' (' + '일월화수목금토'[new Date(y, m - 1, d).getDay()] + ')'; };
+        function pkgCfgSpecialRender() {
+            const list = document.getElementById('pkgcfg-special-list');
+            if (!list) return;
+            const now = new Date(), pad = (v) => String(v).padStart(2, '0');
+            const today = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
+            const keys = Object.keys(pkgCfgSpecial).filter((k) => k >= today).sort();
+            list.innerHTML = keys.length ? keys.map((k) => {
+                const t = pkgCfgSpecial[k], kp = k.split('-').map(Number), name = MonoryPackages.dayRate({ specialDays: {} }, kp[0], kp[1], kp[2]).name;
+                return '<span class="pkgcfg-day ' + t + '">' + pkgCfgDayLabel(k) + (name ? ' ' + name : '') + ' · ' + (t === 'weekend' ? '주말 요금' : '평일 요금')
+                    + ' <button type="button" onclick="pkgCfgSpecialRemove(\'' + k + '\')">지우기</button></span>';
+            }).join('') : '<span style="font-size:0.82rem; color:var(--text-secondary);">직접 정한 날짜가 없습니다.</span>';
+            const next = new Date(now.getFullYear() + 1, now.getMonth(), now.getDate());
+            const until = next.getFullYear() + '-' + pad(next.getMonth() + 1) + '-' + pad(next.getDate());
+            // 자동으로 주말 요금이 되는 평일(월~목): 공휴일, 공휴일 전날, 10/31·12/24·12/31. 직접 정한 날은 위 목록에 있으므로 뺀다
+            const autoDays = {}, hol = [], noSpecial = { specialDays: {} };
+            for (let dt = new Date(now.getFullYear(), now.getMonth(), now.getDate()); dt <= next; dt.setDate(dt.getDate() + 1)) {
+                const k = dt.getFullYear() + '-' + pad(dt.getMonth() + 1) + '-' + pad(dt.getDate()), dow = dt.getDay();
+                if (pkgCfgSpecial[k] || dow < 1 || dow > 4) continue;
+                const r = MonoryPackages.dayRate(noSpecial, dt.getFullYear(), dt.getMonth() + 1, dt.getDate());
+                if (r.weekend) { autoDays[k] = r.name; hol.push(k); }
+            }
+            document.getElementById('pkgcfg-holiday-list').innerHTML = hol.length ? hol.map((k) =>
+                '<span class="pkgcfg-day">' + pkgCfgDayLabel(k) + ' ' + autoDays[k]
+                + ' <button type="button" onclick="pkgCfgSpecialSet(\'' + k + '\', \'weekday\')">평일 요금으로</button></span>').join('')
+                : '<span style="font-size:0.82rem; color:var(--text-secondary);">해당하는 공휴일이 없습니다.</span>';
+        }
+        function pkgCfgSpecialSet(ymd, type) { pkgCfgSpecial[ymd] = type; pkgCfgDirty = true; pkgCfgSpecialRender(); }
+        function pkgCfgSpecialRemove(ymd) { delete pkgCfgSpecial[ymd]; pkgCfgDirty = true; pkgCfgSpecialRender(); }
+        function pkgCfgSpecialAdd() {
+            const ymd = document.getElementById('pkgcfg-special-date').value;
+            if (!MonoryPackages.validDate(ymd)) { pkgCfgMsg('주말 요금 적용일: 날짜를 선택해 주세요.'); return; }
+            if (Object.keys(pkgCfgSpecial).length >= MonoryPackages.LIMITS.SPECIAL_DAYS_MAX && !pkgCfgSpecial[ymd]) { pkgCfgMsg('직접 정한 날짜가 너무 많습니다. 지난 날짜는 저장할 때 자동으로 정리됩니다.'); return; }
+            pkgCfgMsg('');
+            pkgCfgSpecialSet(ymd, document.getElementById('pkgcfg-special-type').value);
         }
         function pkgCfgMsg(text, ok) {
             const el = document.getElementById('pkgcfg-msg');
@@ -2749,6 +3044,26 @@
                 }
                 packages[key] = pkg;
             });
+            const guests = {
+                base: Number(document.getElementById('pkgcfg-guest-base').value),
+                extra: Number(document.getElementById('pkgcfg-guest-extra').value),
+                note: document.getElementById('pkgcfg-guest-note').value.trim(),
+                change: null,
+            };
+            if (!P.validGuestBase(guests.base)) errors.push('기본 인원은 ' + L.GUEST_BASE_MIN + '~' + L.GUEST_BASE_MAX + '명 사이의 숫자로 적어 주세요.');
+            if (!P.validExtra(guests.extra)) errors.push('추가 요금은 0원 ~ ' + L.EXTRA_MAX.toLocaleString() + '원 사이의 숫자로 적어 주세요.');
+            if (document.getElementById('pkgcfg-guest-change-on').checked) {
+                const c = { from: document.getElementById('pkgcfg-guest-change-from').value, base: Number(document.getElementById('pkgcfg-guest-change-base').value) };
+                if (!P.validDate(c.from)) errors.push('기본 인원이 바뀌는 날짜를 선택해 주세요.');
+                else if (!P.validGuestBase(c.base)) errors.push('바뀐 기본 인원은 ' + L.GUEST_BASE_MIN + '~' + L.GUEST_BASE_MAX + '명 사이의 숫자로 적어 주세요.');
+                else guests.change = c;
+            }
+            // 지난 날짜는 저장하지 않는다 (목록이 끝없이 늘지 않게)
+            const nowD = new Date(), pad2 = (v) => String(v).padStart(2, '0');
+            const todayYmd = nowD.getFullYear() + '-' + pad2(nowD.getMonth() + 1) + '-' + pad2(nowD.getDate());
+            const specialDays = {};
+            Object.keys(pkgCfgSpecial).filter((k) => k >= todayYmd).sort().forEach((k) => { specialDays[k] = pkgCfgSpecial[k]; });
+            const depositNote = document.getElementById('pkgcfg-deposit-note').value.trim();
             const notice = {
                 bannerOn: document.getElementById('pkgcfg-banner-on').checked,
                 bannerText: document.getElementById('pkgcfg-banner-text').value.trim(),
@@ -2757,7 +3072,7 @@
             };
             if (notice.bannerOn && !notice.bannerText) errors.push('상단 공지 배너를 표시하려면 문구를 적어 주세요.');
             if (notice.bookingOn && !notice.bookingText) errors.push('예약 시 주의사항을 표시하려면 문구를 적어 주세요.');
-            return { errors, config: { packages, notice } };
+            return { errors, config: { packages, notice, guests, specialDays, depositNote } };
         }
         // 저장 전에 무엇이 바뀌는지 한 번 보여 준다 (가격·시간은 실제 결제에 쓰이므로)
         function pkgCfgDiff(before, after) {
@@ -2776,6 +3091,20 @@
                 if (a.note !== b.note) out.push(name + ' 안내 문구 변경');
             });
             if (JSON.stringify(before.notice) !== JSON.stringify(after.notice)) out.push('공지 배너·주의사항 변경');
+            const ga = before.guests, gb = after.guests;
+            if (ga.base !== gb.base) out.push('기본 인원: ' + ga.base + '명 → ' + gb.base + '명');
+            if (ga.extra !== gb.extra) out.push('초과 1인당 추가 요금: ' + ga.extra.toLocaleString() + '원 → ' + gb.extra.toLocaleString() + '원');
+            const gca = ga.change ? ga.change.from + ' 이용분부터 ' + ga.change.base + '명' : '없음';
+            const gcb = gb.change ? gb.change.from + ' 이용분부터 ' + gb.change.base + '명' : '없음';
+            if (gca !== gcb) out.push('예정된 기본 인원 변경: ' + gca + ' → ' + gcb);
+            if (ga.note !== gb.note) out.push('기본 인원 안내 문구 변경');
+            const rateName = (t) => (t === 'weekend' ? '주말 요금' : t === 'weekday' ? '평일 요금' : '자동');
+            const nowD = new Date(), pad2 = (v) => String(v).padStart(2, '0');
+            const todayYmd = nowD.getFullYear() + '-' + pad2(nowD.getMonth() + 1) + '-' + pad2(nowD.getDate());
+            Array.from(new Set(Object.keys(before.specialDays).concat(Object.keys(after.specialDays)))).filter((k) => k >= todayYmd).sort().forEach((k) => {
+                if (before.specialDays[k] !== after.specialDays[k]) out.push('요금 적용일 ' + k + ': ' + rateName(before.specialDays[k]) + ' → ' + rateName(after.specialDays[k]));
+            });
+            if (before.depositNote !== after.depositNote) out.push('청소 보증금 안내 문구 변경');
             return out;
         }
         async function pkgCfgSave(e) {
@@ -2805,6 +3134,8 @@
         async function pkgCfgReset() {
             const D = MonoryPackages.sanitize(null), P = MonoryPackages;
             const lines = P.KEYS.map((k) => P.NAMES[k] + ': ' + P.hourText(D.packages[k].start) + '~' + P.hourText(D.packages[k].end) + ' · 평일 ' + D.packages[k].weekday.toLocaleString() + '원 · 주말 ' + D.packages[k].weekend.toLocaleString() + '원');
+            lines.push('기본 인원: ' + D.guests.base + '명' + (D.guests.change ? ' (' + D.guests.change.from + ' 이용분부터 ' + D.guests.change.base + '명)' : '') + ' · 초과 1인당 ' + D.guests.extra.toLocaleString() + '원');
+            lines.push('직접 정한 주말 요금 적용일: ' + (Object.keys(D.specialDays).join(', ') || '없음'));
             if (!confirm('저장한 패키지·공지 설정을 지우고 아래 기본값으로 되돌릴까요? 공지 배너와 주의사항은 꺼집니다.\n\n' + lines.join('\n'))) return;
             try {
                 await firebase.firestore().collection('monory_config').doc('packages').delete();
@@ -2829,6 +3160,7 @@
             form.addEventListener('change', (ev) => {
                 pkgCfgDirty = true;
                 if (ev.target.matches('[data-f="changeOn"]')) ev.target.closest('.pkgcfg-change').querySelector('[data-change]').style.display = ev.target.checked ? '' : 'none';
+                if (ev.target.id === 'pkgcfg-guest-change-on') document.getElementById('pkgcfg-guest-change').style.display = ev.target.checked ? '' : 'none';
             });
             firebase.firestore().collection('monory_config').doc('packages').onSnapshot((doc) => {
                 adminPkgConfig = MonoryPackages.sanitize(doc.exists ? doc.data() : null);
@@ -2905,6 +3237,62 @@
             return b.external ? (XB_SRC[b.source] || '외부') + ' ' + (b.label || '') : '모노리 사이트 예약';
         }
 
+        // ── 통합 마감 달력 ─────────────────────────────────────────
+        // booked_slots(모노리 사이트의 결제된 예약 + 외부 마감)을 한 달력에 색으로 보여 준다.
+        let xbCalMonth = null;   // 보고 있는 달의 1일
+        function xbCalMove(step) {
+            const base = xbCalMonth || new Date();
+            xbCalMonth = new Date(base.getFullYear(), base.getMonth() + step, 1);
+            renderBlockCalendar();
+        }
+        function xbCalPick(y, m, d) {
+            const el = document.getElementById('xb-date');
+            if (!el) return;
+            el.value = y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+            xbRefreshPkgOptions();
+            el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        }
+        function renderBlockCalendar() {
+            const grid = document.getElementById('xbcal-grid');
+            if (!grid) return;
+            const now = new Date();
+            if (!xbCalMonth) xbCalMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+            const y = xbCalMonth.getFullYear(), m = xbCalMonth.getMonth() + 1;
+            document.getElementById('xbcal-title').textContent = y + '년 ' + m + '월';
+            const byDay = {};
+            xbSlots.forEach((s) => {
+                if (s.y !== y || s.m !== m || s.start == null || s.end == null) return;
+                (byDay[s.d] = byDay[s.d] || []).push(s);
+            });
+            const today = xbDayNum(now.getFullYear(), now.getMonth() + 1, now.getDate());
+            let html = xbWeek.map((w) => '<div class="xbcal-head">' + w + '</div>').join('');
+            const first = new Date(y, m - 1, 1).getDay(), last = new Date(y, m, 0).getDate();
+            for (let i = 0; i < first; i++) html += '<div class="xbcal-cell empty"></div>';
+            for (let d = 1; d <= last; d++) {
+                const n = xbDayNum(y, m, d);
+                const chips = (byDay[d] || []).sort((a, b) => a.start - b.start).map((s) => {
+                    const cls = s.external ? (XB_SRC[s.source] ? s.source : 'etc') : 'site';
+                    const time = xbHourLabel(s.start).replace('시', '') + '~' + xbHourLabel(s.end);
+                    return '<span class="xbcal-chip ' + cls + '" title="' + ptEsc(xbDescribe(s) + ' ' + time) + '">' + time + '</span>';
+                }).join('');
+                html += '<div class="xbcal-cell' + (n === today ? ' today' : '') + (n < today ? ' past' : '') + '" onclick="xbCalPick(' + y + ',' + m + ',' + d + ')">'
+                    + '<div class="xbcal-num">' + d + '</div>' + chips + '</div>';
+            }
+            grid.innerHTML = html;
+        }
+
+        // 대시보드 공간 가동률: 이번 달에 이용하는 예약 수(모노리 사이트 + 외부 마감)를 하루 2타임 기준으로 나눈다
+        function renderOccupancy() {
+            const valEl = document.getElementById('dash-occupancy'), subEl = document.getElementById('dash-occupancy-trend');
+            if (!valEl || !subEl) return;
+            const now = new Date(), y = now.getFullYear(), m = now.getMonth() + 1;
+            const month = xbSlots.filter((s) => s.y === y && s.m === m && s.start != null && s.end != null);
+            const ext = month.filter((s) => s.external).length, site = month.length - ext;
+            const totalSlots = new Date(y, m, 0).getDate() * 2;
+            valEl.textContent = (month.length / totalSlots * 100).toFixed(1) + '%';
+            subEl.textContent = '이번 달 ' + totalSlots + '타임 중 ' + month.length + '건 (사이트 ' + site + ' · 외부 ' + ext + ')';
+        }
+
         function loadExternalBlocks() {
             xbFillHours();
             xbRefreshPkgOptions();
@@ -2912,6 +3300,8 @@
             xbUnsub = firebase.firestore().collection('booked_slots').onSnapshot((snap) => {
                 xbSlots = snap.docs.map((d) => Object.assign({ _id: d.id }, d.data()));
                 renderExternalBlocks();
+                renderBlockCalendar();
+                renderOccupancy();
             }, (e) => {
                 console.error(e);
                 document.getElementById('xb-tbody').innerHTML = '<tr><td colspan="5" style="text-align:center;padding:24px;color:#ef4444;">예약 현황을 불러오지 못했습니다.</td></tr>';
@@ -3555,12 +3945,8 @@
                     resEl.innerHTML = `<i class="fa-solid fa-arrow-trend-down"></i> ${resDiff} 건 (전주 대비)`;
                 }
 
-                // 가동률 (한 달 일수 * 2타임) 기준
-                const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-                const totalSlots = daysInMonth * 2;
-                const occupancyRate = totalSlots > 0 ? ((thisMonthReservations / totalSlots) * 100).toFixed(1) : 0;
-                document.getElementById('dash-occupancy').innerHTML = `${occupancyRate}%`;
-                document.getElementById('dash-occupancy-trend').innerHTML = `총 ${totalSlots}타임 중 ${thisMonthReservations}타임 예약`;
+                // 가동률은 예약 현황(booked_slots: 사이트 예약 + 외부 마감)으로 계산한다 → renderOccupancy
+                if (typeof loadExternalBlocks === 'function') loadExternalBlocks();
 
                 // 오늘의 일정 업데이트
                 // (이벤트 스케줄은 events 컬렉션 호출 후 통합)

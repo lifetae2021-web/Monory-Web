@@ -19,8 +19,6 @@ async function loadPackageConfig(db) {
         return packages.sanitize(null);
     }
 }
-const EXTRA_PERSON_PRICE = 10000;
-const BASE_PERSON_COUNT = 8;
 const MAX_GUESTS = 20;
 const REVIEW_PROMISE_DISCOUNT = 10000;
 // 추가 옵션: 파티션 사용(1회 고정), 청소 대행(인원 구간별). 쿠폰 할인은 옵션 금액에는 적용하지 않는다
@@ -37,10 +35,9 @@ const WEEKDAY_KO = ["일", "월", "화", "수", "목", "금", "토"];
 class BookingError extends Error {}
 const fail = (msg) => { throw new BookingError(msg); };
 
-// 금·토·일은 주말 요금 (달력 날짜 기준이라 시간대와 무관)
-function isWeekendDate(y, m, d) {
-    const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
-    return dow === 0 || dow === 5 || dow === 6;
+// 주말 요금 적용일: 금·토·일 + 공휴일 + 관리자가 정한 날 (packages.dayRate). 달력 날짜 기준이라 시간대와 무관
+function isWeekendDate(y, m, d, pkgConfig = packages.sanitize(null)) {
+    return packages.dayRate(pkgConfig, y, m, d).weekend;
 }
 
 function hourlyRate(hour, weekend) {
@@ -100,7 +97,9 @@ function normalizeInput(input, nowMs, pkgConfig = packages.sanitize(null)) {
     if (diff < 0 || diff > MAX_ADVANCE_DAYS) fail("예약할 수 없는 날짜입니다.");
     const yy = String(y).slice(2), mm = String(m).padStart(2, "0"), dd = String(d).padStart(2, "0");
     const date = `${yy}.${mm}.${dd} (${WEEKDAY_KO[probe.getUTCDay()]})`;
-    const weekend = isWeekendDate(y, m, d);
+    const weekend = isWeekendDate(y, m, d, pkgConfig);
+    // 이용 날짜에 적용되는 기본 인원·추가 요금 (예: 2027년 1월 이용분부터 기본 6인)
+    const guestRule = packages.resolveGuests(pkgConfig, y, m, d);
 
     let reservationMode, packageKey, packageName, startTime = null, endTime = null, totalHours = null, range, pkg = null;
     if (i.reservationMode === "hourly") {
@@ -125,7 +124,7 @@ function normalizeInput(input, nowMs, pkgConfig = packages.sanitize(null)) {
     return {
         bookingType, guestName, phone, companyName, requests, usagePurpose, visitSource,
         refund,
-        guestCount, date, dateParts: { y, m, d }, weekend,
+        guestCount, date, dateParts: { y, m, d }, weekend, guestRule,
         reservationMode, packageKey, packageName, startTime, endTime, totalHours, range, pkg,
         reviewPromise: i.reviewPromise === true,
         optPartition: i.optPartition === true,
@@ -145,7 +144,7 @@ function basePrice(b) {
     } else {
         base = b.weekend ? b.pkg.weekend : b.pkg.weekday;
     }
-    const extra = b.guestCount > BASE_PERSON_COUNT ? (b.guestCount - BASE_PERSON_COUNT) * EXTRA_PERSON_PRICE : 0;
+    const extra = b.guestCount > b.guestRule.base ? (b.guestCount - b.guestRule.base) * b.guestRule.extra : 0;
     const optPartition = b.optPartition ? PARTITION_PRICE : 0;
     const optCleaning = b.optCleaning ? cleaningPrice(b.guestCount) : 0;
     return { base, extra, total: base + extra, optPartition, optCleaning, options: optPartition + optCleaning };
@@ -234,6 +233,7 @@ async function createIntent(db, { uid, input, nowMs = Date.now(), memberName = n
             isWeekend: b.weekend,
             // 패키지 예약은 판매한 이용 시간을 예약에 적어 둔다 (나중에 패키지 시간을 바꿔도 이 예약의 시간은 그대로)
             ...(b.pkg ? { pkgStart: b.pkg.start, pkgEnd: b.pkg.end } : {}),
+            baseGuests: b.guestRule.base,
             optPartition: b.optPartition, optCleaning: b.optCleaning, optionsAmount: q.optPartition + q.optCleaning,
         },
         range: b.range, dateParts: b.dateParts,
