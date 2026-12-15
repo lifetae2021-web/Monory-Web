@@ -278,7 +278,7 @@
                     </h2>
                 </div>
                 <div style="display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; margin-bottom:8px;">
-                    <label class="xb-field">날짜<input type="date" id="xb-date"></label>
+                    <label class="xb-field">날짜<input type="date" id="xb-date" onchange="xbRefreshPkgOptions()"></label>
                     <label class="xb-field">출처
                         <select id="xb-source">
                             <option value="naver">네이버</option>
@@ -290,7 +290,7 @@
                         <select id="xb-pkg" onchange="xbTogglePkg()">
                             <option value="day">데이 (10시~17시)</option>
                             <option value="night">나이트 (18시~24시)</option>
-                            <option value="allnight">올나잇 (18시~익일 9시)</option>
+                            <option value="allnight">올나잇 (18시~익일 9시)</option><!-- 실제 시간은 xbRefreshPkgOptions 가 패키지 설정·선택한 날짜에 맞춰 다시 쓴다 -->
                             <option value="custom">시간 직접 입력</option>
                         </select>
                     </label>
@@ -660,7 +660,7 @@
                 <!-- Section 2: Keylink & Pricing Settings -->
                 <div class="panel">
                     <div class="panel-header" style="border-bottom: 1px solid var(--border-color); padding-bottom: 16px; margin-bottom: 24px;">
-                        <h2 class="panel-title"><i class="fa-solid fa-gem" style="color: var(--accent-gold); margin-right: 8px;"></i>키링크 혜택 및 예약 패키지 설정</h2>
+                        <h2 class="panel-title"><i class="fa-solid fa-gem" style="color: var(--accent-gold); margin-right: 8px;"></i>키링크 혜택 설정</h2>
                     </div>
                     <form id="package-form">
                         <div class="edit-form-group">
@@ -672,16 +672,6 @@
                         </div>
                         
                         <div class="edit-form-group">
-                            <label class="edit-label">데이 패키지 예약 가격 (원)</label>
-                            <input type="number" id="input-price-day" class="edit-input" value="120000">
-                        </div>
-                        
-                        <div class="edit-form-group">
-                            <label class="edit-label">나이트 패키지 예약 가격 (원)</label>
-                            <input type="number" id="input-price-night" class="edit-input" value="180000">
-                        </div>
-                        
-                        <div class="edit-form-group">
                             <label class="edit-label">키링크 홍보 배너 표시 여부 (우측 하단)</label>
                             <select id="input-banner-toggle" class="edit-input">
                                 <option value="show" selected>표시함 (ON)</option>
@@ -690,9 +680,57 @@
                         </div>
 
                         <div style="display: flex; justify-content: flex-end;">
-                            <button type="submit" class="save-btn"><i class="fa-solid fa-check"></i> 패키지 설정 저장</button>
+                            <button type="submit" class="save-btn"><i class="fa-solid fa-check"></i> 키링크 설정 저장</button>
                         </div>
                     </form>
+                </div>
+
+                <!-- 패키지·공지 설정: 저장하면 사이트 화면과 결제 금액(서버 계산)에 바로 반영된다 (monory_config/packages) -->
+                <div class="panel" style="grid-column: 1 / -1;" id="pkgcfg-panel">
+                    <div class="panel-header" style="border-bottom: 1px solid var(--border-color); padding-bottom: 16px; margin-bottom: 20px;">
+                        <h2 class="panel-title"><i class="fa-solid fa-clock" style="color: var(--accent-gold); margin-right: 8px;"></i>패키지·공지 설정</h2>
+                    </div>
+                    <p style="font-size:0.85rem; color:var(--text-secondary); margin:0 0 18px; line-height:1.6;">저장하는 즉시 사이트 화면과 <b style="color:#f59e0b;">실제 결제 금액·예약 시간</b>에 반영됩니다. 이미 들어온 예약의 시간과 금액은 바뀌지 않습니다.</p>
+                    <form id="pkgcfg-form">
+                        <div id="pkgcfg-packages"></div>
+
+                        <h3 class="pkgcfg-h">상단 공지 배너 <span>사이트 첫 화면 맨 위에 한 줄로 보입니다</span></h3>
+                        <div class="pkgcfg-notice">
+                            <label class="pkgcfg-switch"><input type="checkbox" id="pkgcfg-banner-on"> 표시</label>
+                            <input type="text" id="pkgcfg-banner-text" class="edit-input" maxlength="300" placeholder="예: 2027년 1월부터 올나잇 패키지는 익일 08시 퇴실로 운영됩니다.">
+                        </div>
+                        <h3 class="pkgcfg-h">예약 시 주의사항 <span>예약 창(날짜·패키지 선택 화면) 위쪽에 보입니다</span></h3>
+                        <div class="pkgcfg-notice">
+                            <label class="pkgcfg-switch"><input type="checkbox" id="pkgcfg-booking-on"> 표시</label>
+                            <input type="text" id="pkgcfg-booking-text" class="edit-input" maxlength="300" placeholder="예: 예약 승인 후 24시간 안에 청소 보증금을 입금해 주세요.">
+                        </div>
+
+                        <div id="pkgcfg-msg" style="display:none; margin-top:16px; padding:10px 14px; border-radius:8px; font-size:0.88rem; white-space:pre-wrap;"></div>
+                        <div style="display:flex; justify-content:flex-end; align-items:center; gap:14px; margin-top:18px;">
+                            <span id="pkgcfg-state" style="font-size:0.82rem; color:var(--text-secondary);"></span>
+                            <button type="button" onclick="pkgCfgReset()" style="background:none; border:1px solid var(--border-color); color:var(--text-secondary); border-radius:8px; padding:10px 14px; cursor:pointer; font-size:0.85rem;">기본값으로 되돌리기</button>
+                            <button type="submit" class="save-btn" id="pkgcfg-save"><i class="fa-solid fa-check"></i> 패키지·공지 저장</button>
+                        </div>
+                    </form>
+                    <style>
+                        .pkgcfg-card { border:1px solid var(--border-color); border-radius:10px; padding:16px; margin-bottom:14px; }
+                        .pkgcfg-card h3 { margin:0 0 12px; font-size:1rem; color:var(--accent-gold); }
+                        .pkgcfg-grid { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px 12px; }
+                        .pkgcfg-grid label, .pkgcfg-wide { display:flex; flex-direction:column; gap:5px; font-size:0.8rem; color:var(--text-secondary); min-width:0; }
+                        .pkgcfg-wide { margin-top:10px; }
+                        .pkgcfg-card .edit-input, .pkgcfg-notice .edit-input { margin:0; width:100%; box-sizing:border-box; }
+                        .pkgcfg-change { margin-top:12px; padding-top:12px; border-top:1px dashed var(--border-color); }
+                        .pkgcfg-switch { display:inline-flex; flex-direction:row !important; align-items:center; gap:7px; font-size:0.85rem; color:var(--text-primary, #eee); cursor:pointer; white-space:nowrap; }
+                        .pkgcfg-change .pkgcfg-grid { margin-top:10px; grid-template-columns:repeat(3, minmax(0, 1fr)); }
+                        .pkgcfg-h { margin:22px 0 10px; font-size:0.95rem; color:var(--accent-gold); }
+                        .pkgcfg-h span { margin-left:8px; font-size:0.8rem; font-weight:400; color:var(--text-secondary); }
+                        .pkgcfg-notice { display:flex; gap:12px; align-items:center; }
+                        @media (max-width: 700px) {
+                            .pkgcfg-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+                            .pkgcfg-change .pkgcfg-grid { grid-template-columns:1fr; }
+                            .pkgcfg-notice { flex-direction:column; align-items:stretch; }
+                        }
+                    </style>
                 </div>
 
                 <!-- Section 3: ABOUT US Settings -->
@@ -1151,6 +1189,8 @@
     </main>
 
     <!-- Firebase Auth 설정 및 보안 검사 -->
+    <!-- 패키지 시간·요금·안내 문구 설정 (사이트·서버와 같은 공통 코드) -->
+    <script src="package-config.js"></script>
     <script defer src="/__/firebase/10.8.0/firebase-app-compat.js"></script>
     <script defer src="/__/firebase/10.8.0/firebase-auth-compat.js"></script>
     <script defer src="/__/firebase/10.8.0/firebase-firestore-compat.js"></script>
@@ -1441,8 +1481,6 @@
                         if (data.brand) document.getElementById('input-brand').value = data.brand;
                         if (data.description) document.getElementById('input-description').value = data.description;
                         if (data.discountInfo) document.getElementById('input-discount').value = data.discountInfo;
-                        if (data.priceDay) document.getElementById('input-price-day').value = data.priceDay;
-                        if (data.priceNight) document.getElementById('input-price-night').value = data.priceNight;
                         if (data.bannerToggle) document.getElementById('input-banner-toggle').value = data.bannerToggle;
 
                         // ABOUT US 데이터
@@ -1556,8 +1594,6 @@
                     brand: document.getElementById('input-brand').value,
                     description: document.getElementById('input-description').value,
                     discountInfo: document.getElementById('input-discount').value,
-                    priceDay: document.getElementById('input-price-day').value,
-                    priceNight: document.getElementById('input-price-night').value,
                     bannerToggle: document.getElementById('input-banner-toggle').value,
                     heroImageUrl: window._currentHeroSlot1Url || '', // 첫번째 이미지를 기본값으로
                     heroImageUrls: activeHeroUrls, // 슬라이드쇼 전체 리스트
@@ -1620,7 +1656,7 @@
 
             document.getElementById('package-form').addEventListener('submit', (e) => {
                 e.preventDefault();
-                saveWithVersionControl(getFullFormData(), '예약 패키지 설정이 저장되었으며, 즉시 반영되었습니다.');
+                saveWithVersionControl(getFullFormData(), '키링크 혜택 설정이 저장되었으며, 즉시 반영되었습니다.');
             });
 
             document.getElementById('about-form').addEventListener('submit', (e) => {
@@ -1645,8 +1681,6 @@
                             if (data.brand) document.getElementById('input-brand').value = data.brand;
                             if (data.description) document.getElementById('input-description').value = data.description;
                             if (data.discountInfo) document.getElementById('input-discount').value = data.discountInfo;
-                            if (data.priceDay) document.getElementById('input-price-day').value = data.priceDay;
-                            if (data.priceNight) document.getElementById('input-price-night').value = data.priceNight;
                             if (data.bannerToggle) document.getElementById('input-banner-toggle').value = data.bannerToggle;
 
                             if (data.aboutBadge) document.getElementById('input-about-badge').value = data.aboutBadge;
@@ -2645,10 +2679,190 @@
         // ────────────────────────────────────────────────────────────
         let reservationsUnsubscribe = null;
 
+        // ── 패키지·공지 설정 (콘텐츠 편집) ──────────────────────────
+        // monory_config/packages 한 문서에 저장한다. 사이트 화면(index.html)과 서버 요금 계산(functions/booking.js)이 같은 문서를 읽는다.
+        let pkgCfgDirty = false;   // 입력 중에는 실시간 값으로 덮어쓰지 않는다
+        function pkgCfgHourOptions(from, to, selected) {
+            let html = '';
+            for (let i = from; i <= to; i++) html += '<option value="' + i + '"' + (i === selected ? ' selected' : '') + '>' + MonoryPackages.hourText(i) + '</option>';
+            return html;
+        }
+        function pkgCfgRender() {
+            const wrap = document.getElementById('pkgcfg-packages');
+            if (!wrap) return;
+            const L = MonoryPackages.LIMITS, esc = (v) => String(v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+            wrap.innerHTML = MonoryPackages.KEYS.map((key) => {
+                const p = adminPkgConfig.packages[key], c = p.change;
+                return '<div class="pkgcfg-card" data-pkg="' + key + '">'
+                    + '<h3>' + MonoryPackages.NAMES[key] + ' 패키지</h3>'
+                    + '<div class="pkgcfg-grid">'
+                    + '<label>시작 시간<select class="edit-input" data-f="start">' + pkgCfgHourOptions(0, L.START_MAX, p.start) + '</select></label>'
+                    + '<label>종료 시간<select class="edit-input" data-f="end">' + pkgCfgHourOptions(1, L.END_MAX, p.end) + '</select></label>'
+                    + '<label>평일 가격 (원)<input type="number" class="edit-input" data-f="weekday" step="1000" min="' + L.PRICE_MIN + '" max="' + L.PRICE_MAX + '" value="' + p.weekday + '"></label>'
+                    + '<label>주말 가격 (원)<input type="number" class="edit-input" data-f="weekend" step="1000" min="' + L.PRICE_MIN + '" max="' + L.PRICE_MAX + '" value="' + p.weekend + '"></label>'
+                    + '</div>'
+                    + '<label class="pkgcfg-wide">한 줄 안내 문구 (요금 카드와 예약 창에 보입니다. 비우면 안 보입니다)<input type="text" class="edit-input" data-f="note" maxlength="' + L.NOTE_MAX + '" value="' + esc(p.note) + '"></label>'
+                    + '<div class="pkgcfg-change">'
+                    + '<label class="pkgcfg-switch"><input type="checkbox" data-f="changeOn"' + (c ? ' checked' : '') + '> 정한 날짜 이용분부터 시간 바꾸기</label>'
+                    + '<div class="pkgcfg-grid" data-change style="' + (c ? '' : 'display:none;') + '">'
+                    + '<label>이 날짜 이용분부터<input type="date" class="edit-input" data-f="changeFrom" value="' + (c ? c.from : '') + '"></label>'
+                    + '<label>바뀐 시작 시간<select class="edit-input" data-f="changeStart">' + pkgCfgHourOptions(0, L.START_MAX, c ? c.start : p.start) + '</select></label>'
+                    + '<label>바뀐 종료 시간<select class="edit-input" data-f="changeEnd">' + pkgCfgHourOptions(1, L.END_MAX, c ? c.end : p.end) + '</select></label>'
+                    + '</div></div></div>';
+            }).join('');
+            const n = adminPkgConfig.notice;
+            document.getElementById('pkgcfg-banner-on').checked = n.bannerOn;
+            document.getElementById('pkgcfg-banner-text').value = n.bannerText;
+            document.getElementById('pkgcfg-booking-on').checked = n.bookingOn;
+            document.getElementById('pkgcfg-booking-text').value = n.bookingText;
+        }
+        function pkgCfgMsg(text, ok) {
+            const el = document.getElementById('pkgcfg-msg');
+            if (!el) return;
+            el.style.display = text ? 'block' : 'none';
+            el.textContent = text || '';
+            el.style.background = ok ? 'rgba(34,197,94,0.1)' : 'rgba(239,68,68,0.1)';
+            el.style.color = ok ? '#22c55e' : '#ef4444';
+            el.style.border = '1px solid ' + (ok ? 'rgba(34,197,94,0.3)' : 'rgba(239,68,68,0.3)');
+        }
+        // 화면에 입력한 값을 읽어 검사한다. 잘못된 값이 있으면 { errors } 를 돌려준다.
+        function pkgCfgRead() {
+            const P = MonoryPackages, L = P.LIMITS, errors = [], packages = {};
+            P.KEYS.forEach((key) => {
+                const card = document.querySelector('.pkgcfg-card[data-pkg="' + key + '"]');
+                const v = (f) => card.querySelector('[data-f="' + f + '"]');
+                const name = P.NAMES[key] + ' 패키지';
+                const pkg = {
+                    start: Number(v('start').value), end: Number(v('end').value),
+                    weekday: Number(v('weekday').value), weekend: Number(v('weekend').value),
+                    note: v('note').value.trim(), change: null,
+                };
+                if (!P.validRange(pkg.start, pkg.end)) errors.push(name + ': 종료 시간이 시작 시간보다 늦어야 하고, 이용 시간은 ' + L.HOURS_MAX + '시간 이하여야 합니다.');
+                ['weekday', 'weekend'].forEach((f) => {
+                    if (!P.validPrice(pkg[f])) errors.push(name + ': ' + (f === 'weekday' ? '평일' : '주말') + ' 가격은 ' + L.PRICE_MIN.toLocaleString() + '원 ~ ' + L.PRICE_MAX.toLocaleString() + '원 사이의 숫자로 적어 주세요.');
+                });
+                if (v('changeOn').checked) {
+                    const c = { from: v('changeFrom').value, start: Number(v('changeStart').value), end: Number(v('changeEnd').value) };
+                    if (!P.validDate(c.from)) errors.push(name + ': 시간이 바뀌는 날짜를 선택해 주세요.');
+                    else if (!P.validRange(c.start, c.end)) errors.push(name + ': 바뀐 종료 시간이 바뀐 시작 시간보다 늦어야 합니다.');
+                    else pkg.change = c;
+                }
+                packages[key] = pkg;
+            });
+            const notice = {
+                bannerOn: document.getElementById('pkgcfg-banner-on').checked,
+                bannerText: document.getElementById('pkgcfg-banner-text').value.trim(),
+                bookingOn: document.getElementById('pkgcfg-booking-on').checked,
+                bookingText: document.getElementById('pkgcfg-booking-text').value.trim(),
+            };
+            if (notice.bannerOn && !notice.bannerText) errors.push('상단 공지 배너를 표시하려면 문구를 적어 주세요.');
+            if (notice.bookingOn && !notice.bookingText) errors.push('예약 시 주의사항을 표시하려면 문구를 적어 주세요.');
+            return { errors, config: { packages, notice } };
+        }
+        // 저장 전에 무엇이 바뀌는지 한 번 보여 준다 (가격·시간은 실제 결제에 쓰이므로)
+        function pkgCfgDiff(before, after) {
+            const P = MonoryPackages, out = [];
+            const range = (s, e) => P.hourText(s) + '~' + P.hourText(e);
+            P.KEYS.forEach((key) => {
+                const a = before.packages[key], b = after.packages[key], name = P.NAMES[key];
+                if (a.start !== b.start || a.end !== b.end) out.push(name + ' 시간: ' + range(a.start, a.end) + ' → ' + range(b.start, b.end));
+                // 가격이 30% 넘게 바뀌면 오타일 수 있으므로 눈에 띄게 표시한다
+                const big = (x, y) => (Math.abs(y - x) / x > 0.3 ? '  ⚠ 30% 넘게 바뀝니다. 숫자를 다시 확인해 주세요.' : '');
+                if (a.weekday !== b.weekday) out.push(name + ' 평일 가격: ' + a.weekday.toLocaleString() + '원 → ' + b.weekday.toLocaleString() + '원' + big(a.weekday, b.weekday));
+                if (a.weekend !== b.weekend) out.push(name + ' 주말 가격: ' + a.weekend.toLocaleString() + '원 → ' + b.weekend.toLocaleString() + '원' + big(a.weekend, b.weekend));
+                const ca = a.change ? a.change.from + ' 이용분부터 ' + range(a.change.start, a.change.end) : '없음';
+                const cb = b.change ? b.change.from + ' 이용분부터 ' + range(b.change.start, b.change.end) : '없음';
+                if (ca !== cb) out.push(name + ' 예정된 시간 변경: ' + ca + ' → ' + cb);
+                if (a.note !== b.note) out.push(name + ' 안내 문구 변경');
+            });
+            if (JSON.stringify(before.notice) !== JSON.stringify(after.notice)) out.push('공지 배너·주의사항 변경');
+            return out;
+        }
+        async function pkgCfgSave(e) {
+            e.preventDefault();
+            const { errors, config } = pkgCfgRead();
+            if (errors.length) { pkgCfgMsg(errors.join('\n')); return; }
+            const changes = pkgCfgDiff(adminPkgConfig, config);
+            if (!changes.length) { pkgCfgMsg('바뀐 내용이 없습니다.', true); return; }
+            if (!confirm('아래 내용을 저장할까요? 저장하면 사이트와 결제 금액에 바로 반영됩니다.\n\n' + changes.join('\n'))) return;
+            const btn = document.getElementById('pkgcfg-save');
+            btn.disabled = true;
+            try {
+                await firebase.firestore().collection('monory_config').doc('packages').set(Object.assign({}, config, {
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+                    updatedBy: (firebase.auth().currentUser && (firebase.auth().currentUser.email || firebase.auth().currentUser.uid)) || null,
+                }));
+                pkgCfgDirty = false;
+                pkgCfgMsg('저장했습니다. 사이트에 바로 반영됩니다.\n' + changes.join('\n'), true);
+            } catch (err) {
+                console.error(err);
+                pkgCfgMsg('저장하지 못했습니다: ' + (err.message || err));
+            } finally {
+                btn.disabled = false;
+            }
+        }
+        // 저장한 설정을 지우고 코드에 적힌 기본값으로 돌아간다 (가격을 잘못 저장했을 때의 비상 버튼)
+        async function pkgCfgReset() {
+            const D = MonoryPackages.sanitize(null), P = MonoryPackages;
+            const lines = P.KEYS.map((k) => P.NAMES[k] + ': ' + P.hourText(D.packages[k].start) + '~' + P.hourText(D.packages[k].end) + ' · 평일 ' + D.packages[k].weekday.toLocaleString() + '원 · 주말 ' + D.packages[k].weekend.toLocaleString() + '원');
+            if (!confirm('저장한 패키지·공지 설정을 지우고 아래 기본값으로 되돌릴까요? 공지 배너와 주의사항은 꺼집니다.\n\n' + lines.join('\n'))) return;
+            try {
+                await firebase.firestore().collection('monory_config').doc('packages').delete();
+                pkgCfgDirty = false;
+                pkgCfgRender();
+                pkgCfgMsg('기본값으로 되돌렸습니다.', true);
+            } catch (err) {
+                console.error(err);
+                pkgCfgMsg('되돌리지 못했습니다: ' + (err.message || err));
+            }
+        }
+        function initPackageConfig(attempt) {
+            if (typeof firebase === 'undefined' || !firebase.apps || !firebase.apps.length) {
+                if ((attempt || 0) < 100) setTimeout(() => initPackageConfig((attempt || 0) + 1), 100);
+                return;
+            }
+            const form = document.getElementById('pkgcfg-form');
+            if (!form) return;
+            pkgCfgRender();
+            form.addEventListener('submit', pkgCfgSave);
+            form.addEventListener('input', () => { pkgCfgDirty = true; });
+            form.addEventListener('change', (ev) => {
+                pkgCfgDirty = true;
+                if (ev.target.matches('[data-f="changeOn"]')) ev.target.closest('.pkgcfg-change').querySelector('[data-change]').style.display = ev.target.checked ? '' : 'none';
+            });
+            firebase.firestore().collection('monory_config').doc('packages').onSnapshot((doc) => {
+                adminPkgConfig = MonoryPackages.sanitize(doc.exists ? doc.data() : null);
+                const state = document.getElementById('pkgcfg-state');
+                if (state) state.textContent = doc.exists ? '저장된 설정을 쓰는 중' : '저장된 설정 없음 (기본값을 쓰는 중)';
+                if (!pkgCfgDirty) pkgCfgRender();
+                xbRefreshPkgOptions();
+            }, (err) => console.warn('패키지 설정 로드 실패(기본값 사용):', err));
+        }
+        document.addEventListener('DOMContentLoaded', () => initPackageConfig());
+
         // ── 외부 예약 막기 ─────────────────────────────────────────
         // booked_slots 에 external=true 문서를 넣으면 모노리 사이트 달력과 결제 직전 서버 검사가 그 시간을 "마감"으로 본다.
         // 시각 인덱스: 24 이상은 익일 (예: 33 = 익일 9시). 서버 6시간 점검(reconcileBookedSlots)은 external 문서를 지우지 않는다.
-        const XB_PKG = { day: [10, 17, '데이'], night: [18, 24, '나이트'], allnight: [18, 33, '올나잇'] };
+        // 패키지 시간은 패키지 설정(monory_config/packages)을 따른다. 설정이 없으면 기본값(package-config.js)을 쓴다.
+        let adminPkgConfig = MonoryPackages.sanitize(null);
+        // 그 날짜(y, m, d)의 패키지 시간 → [시작, 끝, 이름]. 날짜가 없으면 오늘 기준
+        function xbPkg(key, y, m, d) {
+            if (y == null) { const n = new Date(); y = n.getFullYear(); m = n.getMonth() + 1; d = n.getDate(); }
+            const p = MonoryPackages.resolve(adminPkgConfig, key, y, m, d);
+            return p ? [p.start, p.end, p.name] : null;
+        }
+        // 상품 목록의 시간 표시를 선택한 날짜에 맞춘다 (예: 올나잇은 2027년 1월 이용분부터 익일 8시)
+        function xbRefreshPkgOptions() {
+            const sel = document.getElementById('xb-pkg');
+            if (!sel) return;
+            const dv = (document.getElementById('xb-date') || {}).value || '';
+            const parts = /^\d{4}-\d{2}-\d{2}$/.test(dv) ? dv.split('-').map(Number) : [];
+            MonoryPackages.KEYS.forEach((key) => {
+                const opt = sel.querySelector('option[value="' + key + '"]');
+                const p = xbPkg(key, parts[0], parts[1], parts[2]);
+                if (opt && p) opt.textContent = p[2] + ' (' + MonoryPackages.hourShort(p[0]) + '~' + MonoryPackages.hourShort(p[1]) + ')';
+            });
+        }
         const XB_SRC = { naver: '네이버', spacecloud: '스페이스클라우드', etc: '기타' };
         const XB_BUFFER = 1; // 사이트와 같은 정리 시간
         let xbUnsub = null;
@@ -2693,6 +2907,7 @@
 
         function loadExternalBlocks() {
             xbFillHours();
+            xbRefreshPkgOptions();
             if (xbUnsub || typeof firebase === 'undefined') return;
             xbUnsub = firebase.firestore().collection('booked_slots').onSnapshot((snap) => {
                 xbSlots = snap.docs.map((d) => Object.assign({ _id: d.id }, d.data()));
@@ -2744,7 +2959,7 @@
                 label = '시간제';
                 if (!(end > start)) { xbMsg('끝 시간이 시작 시간보다 늦어야 합니다.'); return; }
             } else {
-                [start, end, label] = XB_PKG[pkg];
+                [start, end, label] = xbPkg(pkg, y, m, d);
             }
             const slot = { y, m, d, start, end, external: true, source, label };
             const dup = xbSlots.find((s) => s.external && s.y === y && s.m === m && s.d === d && s.start === start && s.end === end);

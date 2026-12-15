@@ -24,9 +24,25 @@
     <link rel="stylesheet" href="style.css?v=1.3.43">
     <!-- Kakao SDK (integrity 없이 로드 - 해시 불일치 시 로드 차단됨) -->
     <script src="https://t1.kakaocdn.net/kakao_js_sdk/2.7.2/kakao.min.js" defer></script>
+    <!-- 패키지 시간·요금·안내 문구 설정 (관리자 페이지에서 저장한 값을 읽는 공통 코드) -->
+    <script src="package-config.js"></script>
+    <style>
+        /* 상단 공지 배너 (관리자 페이지 > 콘텐츠 편집에서 켜고 끈다). 배너 높이만큼 메뉴를 아래로 내린다 */
+        #site-notice { display: none; position: fixed; top: 0; left: 0; width: 100%; z-index: 1001; background: #1a1a1a; color: #fff; font-size: 0.88rem; line-height: 1.45; padding: 9px 44px 9px 16px; text-align: center; box-sizing: border-box; word-break: keep-all; }
+        #site-notice i { color: var(--accent-gold, #d4af37); margin-right: 6px; }
+        #site-notice button { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); background: none; border: 0; color: #fff; font-size: 1.1rem; cursor: pointer; padding: 6px 10px; opacity: 0.8; }
+        .navbar { top: var(--notice-h, 0px); }
+        .pkg-note { color: var(--text-secondary); font-size: 0.82rem; line-height: 1.5; margin: -14px 0 20px; word-break: keep-all; }
+        .pkg-note:empty { display: none; }
+        #booking-notice { display: none; margin-bottom: 16px; padding: 11px 14px; border-radius: 8px; background: #fff8e6; border: 1px solid #f0d58a; color: #6b5200; font-size: 0.86rem; line-height: 1.5; word-break: keep-all; }
+        #booking-package-note { margin-top: 8px; font-size: 0.8rem; line-height: 1.5; color: #777; word-break: keep-all; }
+        #booking-package-note:empty { display: none; }
+        #booking-package-note b { color: #1a1a1a; margin-right: 4px; }
+    </style>
 </head>
 
 <body>
+    <div id="site-notice" role="status"><i class="fa-solid fa-bullhorn"></i><span id="site-notice-text"></span><button type="button" aria-label="공지 닫기" onclick="closeSiteNotice()">&times;</button></div>
     <nav class="navbar">
         <div class="logo">
             <a href="#home">
@@ -322,16 +338,17 @@
                 <div class="pricing-card">
                     <div class="pkg-header">
                         <h4 class="pkg-title">데이 패키지</h4>
-                        <p class="pkg-time">10:00 ~ 17:00</p>
+                        <p class="pkg-time" id="pkg-time-day">10:00 ~ 17:00</p>
+                        <p class="pkg-note" id="pkg-note-day"></p>
                     </div>
                     <div class="pkg-body">
                         <div class="price-row">
                             <span>평일(월~목)</span>
-                            <strong>70,000원</strong>
+                            <strong id="pkg-weekday-day">70,000원</strong>
                         </div>
                         <div class="price-row">
                             <span>주말(금~일/공휴일)</span>
-                            <strong>100,000원</strong>
+                            <strong id="pkg-weekend-day">100,000원</strong>
                         </div>
                     </div>
                 </div>
@@ -341,16 +358,17 @@
                     <div class="pkg-badge">Best 추천</div>
                     <div class="pkg-header">
                         <h4 class="pkg-title">나이트 패키지</h4>
-                        <p class="pkg-time">18:00 ~ 24:00</p>
+                        <p class="pkg-time" id="pkg-time-night">18:00 ~ 24:00</p>
+                        <p class="pkg-note" id="pkg-note-night"></p>
                     </div>
                     <div class="pkg-body">
                         <div class="price-row">
                             <span>평일(월~목)</span>
-                            <strong>100,000원</strong>
+                            <strong id="pkg-weekday-night">100,000원</strong>
                         </div>
                         <div class="price-row">
                             <span>주말(금~일/공휴일)</span>
-                            <strong>150,000원</strong>
+                            <strong id="pkg-weekend-night">150,000원</strong>
                         </div>
                     </div>
                 </div>
@@ -359,16 +377,17 @@
                 <div class="pricing-card">
                     <div class="pkg-header">
                         <h4 class="pkg-title">올나잇 패키지</h4>
-                        <p class="pkg-time">18:00 ~ 익일 09:00</p>
+                        <p class="pkg-time" id="pkg-time-allnight">18:00 ~ 익일 09:00</p>
+                        <p class="pkg-note" id="pkg-note-allnight"></p>
                     </div>
                     <div class="pkg-body">
                         <div class="price-row">
                             <span>평일(월~목)</span>
-                            <strong>150,000원</strong>
+                            <strong id="pkg-weekday-allnight">150,000원</strong>
                         </div>
                         <div class="price-row">
                             <span>주말(금~일/공휴일)</span>
-                            <strong>220,000원</strong>
+                            <strong id="pkg-weekend-allnight">220,000원</strong>
                         </div>
                     </div>
                 </div>
@@ -912,14 +931,7 @@
                         if (data.description) document.getElementById('display-description').innerText = data.description.replace(/\n/g, '\n');
 
                         // Set Pricing Info
-                        const optDay = document.getElementById('opt-day');
-                        if (optDay && data.priceDay) {
-                            optDay.innerText = `데이 패키지 (10-17시) - ${parseInt(data.priceDay).toLocaleString()}원`;
-                        }
-                        const optNight = document.getElementById('opt-night');
-                        if (optNight && data.priceNight) {
-                            optNight.innerText = `나이트 패키지 (18-24시) - ${parseInt(data.priceNight).toLocaleString()}원`;
-                        }
+                        // (패키지 이름·시간·요금은 monory_config/packages 설정으로 그린다 → applyPackageConfig)
                         const optKeylink = document.getElementById('opt-keylink');
                         if (optKeylink && data.discountInfo) {
                             optKeylink.innerText = `🔑 키링크 회원 특별 ${data.discountInfo}% 할인 패키지`;
@@ -1235,6 +1247,7 @@
 
                             <!-- Right: Options -->
                             <div class="booking-options-section">
+                                <div id="booking-notice"></div>
                                 <div class="option-group">
                                     <label>선택한 날짜</label>
                                     <div id="selected-date-display" style="font-size: 1.05rem; font-weight: bold; padding: 12px 15px; background: rgba(212, 175, 55, 0.05); border-radius: 8px; color: var(--accent-gold); border: 1px solid rgba(212, 175, 55, 0.3);">우측 달력에서 날짜를 선택해주세요.</div>
@@ -1254,8 +1267,9 @@
                                         <option value="none">패키지를 선택하세요</option>
                                         <option id="opt-day" value="day">데이 패키지 (10:00~17:00)</option>
                                         <option id="opt-night" value="night">나이트 패키지 (18:00~24:00)</option>
-                                        <option value="allnight">올나잇 패키지 (18:00~익일 09:00)</option>
+                                        <option id="opt-allnight" value="allnight">올나잇 패키지 (18:00~익일 09:00)</option>
                                     </select>
+                                    <div id="booking-package-note"></div>
                                 </div>
 
 
@@ -1576,8 +1590,7 @@
                 if (pkg === 'none') { alert('이용하실 패키지를 선택해주세요.'); return; }
                 const pkgLabels = { day:'데이', night:'나이트', allnight:'올나잇' };
                 pkgName = pkgLabels[pkg] || pkg;
-                const PKG_TIME = { day: '10:00 ~ 17:00', night: '18:00 ~ 24:00', allnight: '18:00 ~ 익일 09:00' };
-                pkgSub = PKG_TIME[pkg] || '';
+                pkgSub = pkgFor(pkg, selectedDateObj)?.timeText || '';
             } else {
                 if (hourlySelection.start === null || hourlySelection.end === null) {
                     alert('이용하실 시간을 선택해주세요.'); return;
@@ -1951,13 +1964,15 @@
             const guestCount = parseInt(document.getElementById('guest-count').value);
             // (2단계에서는 1단계 영역이 숨겨져 있어 innerText 는 빈 값이 된다 → textContent 로 읽는다)
             const totalAmount = parseInt(document.getElementById('summary-total-price').textContent.replace(/[^0-9]/g, ''));
-            const pkgLabels  = { day:'데이 패키지 (10:00~17:00)', night:'나이트 패키지 (18:00~24:00)', allnight:'올나잇 패키지 (18:00~익일 09:00)' };
+            // 선택한 날짜에 적용되는 패키지 이름·시간 (예: 올나잇은 2027년 1월 이용분부터 익일 08:00)
+            const pkgLabels  = {};
+            MonoryPackages.KEYS.forEach(k => { pkgLabels[k] = pkgFor(k, selectedDateObj).label; });
             // ★ 시간제 예약은 패키지 드롭다운이 'none'이라 pkgLabels[pkg]가 undefined가 되어 Firestore 저장이 거부됐다
             if (currentReservationMode === 'hourly') {
                 pkgLabels[pkg] = `시간제 (${hourlySelection.start}시~${hourlySelection.end}시)`;
             }
             // 결제 직전 최신 예약 현황으로 한 번 더 중복 검사
-            const wantRange = currentReservationMode === 'hourly' ? [hourlySelection.start, hourlySelection.end] : PKG_HOURS[pkg];
+            const wantRange = currentReservationMode === 'hourly' ? [hourlySelection.start, hourlySelection.end] : pkgRange(pkg, selectedDateObj);
             if (selectedDateObj && wantRange && hasBookingConflict(selectedDateObj, wantRange[0], wantRange[1])) {
                 alert('선택하신 시간에 이미 예약이 있습니다. 다른 날짜/시간을 선택해주세요.'); return;
             }
@@ -2170,7 +2185,86 @@
         // ── 예약 현황 / 중복 방지 데이터 ─────────────────────────────
         // bookedMap: { 'YYYY-M-D': [[startHour, endHour), ...] }  (시간 인덱스: 24 이상 = 익일 0시~)
         let bookedMap = {};
-        const PKG_HOURS = { day: [10, 17], night: [18, 24], allnight: [18, 33] };
+
+        // ── 패키지 설정 (시간·요금·안내 문구) ─────────────────────────
+        // 관리자 페이지에서 저장한 값(monory_config/packages)을 쓰고, 없으면 package-config.js 의 기본값을 쓴다.
+        // 실제 결제 금액과 예약 시간은 서버가 같은 설정으로 다시 계산한다.
+        let pkgConfig = MonoryPackages.sanitize(null);
+        const packagePrices = {};
+        // 그 날짜에 적용되는 패키지 내용 (날짜가 없으면 오늘 기준)
+        function pkgFor(key, dateObj) {
+            const dt = dateObj || new Date();
+            return MonoryPackages.resolve(pkgConfig, key, dt.getFullYear(), dt.getMonth() + 1, dt.getDate());
+        }
+        function pkgRange(key, dateObj) {
+            const p = pkgFor(key, dateObj);
+            return p ? [p.start, p.end] : null;
+        }
+
+        let siteNoticeClosed = false;
+        function closeSiteNotice() { siteNoticeClosed = true; renderNotices(); }
+        function renderNotices() {
+            const n = pkgConfig.notice;
+            const bar = document.getElementById('site-notice');
+            if (bar) {
+                const show = n.bannerOn && !!n.bannerText && !siteNoticeClosed;
+                document.getElementById('site-notice-text').textContent = n.bannerText;
+                bar.style.display = show ? 'block' : 'none';
+                document.documentElement.style.setProperty('--notice-h', (show ? bar.offsetHeight : 0) + 'px');
+            }
+            const box = document.getElementById('booking-notice');
+            if (box) {
+                box.textContent = n.bookingText;
+                box.style.display = n.bookingOn && n.bookingText ? 'block' : 'none';
+            }
+        }
+        window.addEventListener('resize', renderNotices);
+
+        // 예약 모달의 패키지 선택 목록: 선택한 날짜에 맞는 시간으로 이름을 다시 쓴다 (마감 표시는 checkAndDisablePackages 가 붙인다)
+        function refreshPackageOptions() {
+            MonoryPackages.KEYS.forEach(key => {
+                const opt = document.getElementById('opt-' + key);
+                if (opt) opt.text = pkgFor(key, selectedDateObj).label;
+            });
+            const noteEl = document.getElementById('booking-package-note');
+            if (noteEl) {
+                noteEl.textContent = '';
+                MonoryPackages.KEYS.forEach(key => {
+                    const note = pkgConfig.packages[key].note;
+                    if (!note) return;
+                    const line = document.createElement('div');
+                    const b = document.createElement('b');
+                    b.textContent = MonoryPackages.NAMES[key];
+                    line.appendChild(b);
+                    line.appendChild(document.createTextNode(note));
+                    noteEl.appendChild(line);
+                });
+            }
+        }
+
+        function applyPackageConfig(raw) {
+            pkgConfig = MonoryPackages.sanitize(raw);
+            MonoryPackages.KEYS.forEach(key => {
+                const p = pkgFor(key, null);   // 요금 카드는 오늘 기준 시간을 보여 준다
+                packagePrices[key] = { weekday: p.weekday, weekend: p.weekend };
+                const set = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+                set('pkg-time-' + key, p.timeText);
+                set('pkg-note-' + key, p.note);
+                set('pkg-weekday-' + key, p.weekday.toLocaleString() + '원');
+                set('pkg-weekend-' + key, p.weekend.toLocaleString() + '원');
+            });
+            renderNotices();
+            refreshPackageOptions();
+            if (selectedDateObj) checkAndDisablePackages(toDateKey(selectedDateObj.getFullYear(), selectedDateObj.getMonth(), selectedDateObj.getDate()));
+        }
+
+        function loadPackageConfig() {
+            applyPackageConfig(null);
+            if (typeof firebase === 'undefined') return;
+            firebase.firestore().collection('monory_config').doc('packages')
+                .onSnapshot(doc => applyPackageConfig(doc.exists ? doc.data() : null),
+                            e => console.warn('패키지 설정 로드 실패(기본값 사용):', e));
+        }
 
         // 'YY.MM.DD (요일)' 또는 구형 'YYYY년 M월 D일' → { y, m, d } (m: 1~12)
         function parseReservationDate(str) {
@@ -2247,11 +2341,12 @@
             if (!sel) return;
             const [y, m, d] = dateKey.split('-').map(Number);
             const dateObj = new Date(y, m - 1, d);
+            refreshPackageOptions();
             const opts = sel.options;
             for (let i = 0; i < opts.length; i++) {
                 const v = opts[i].value;
                 if (v === 'none') { opts[i].disabled = false; continue; }
-                const range = PKG_HOURS[v];
+                const range = pkgRange(v, dateObj);
                 const disabled = !!range && hasBookingConflict(dateObj, range[0], range[1]);
                 const baseText = opts[i].text.replace(' (마감)', '');
                 opts[i].disabled = disabled;
@@ -2261,11 +2356,6 @@
             calculatePrice();
         }
 
-        const packagePrices = {
-            day:      { weekday: 70000,  weekend: 100000 },
-            night:    { weekday: 100000, weekend: 150000 },
-            allnight: { weekday: 150000, weekend: 220000 }
-        };
         const extraPersonPrice = 10000;
         const basePersonCount  = 8;
 
@@ -2323,6 +2413,7 @@
 
         document.addEventListener('DOMContentLoaded', () => {
             renderCalendar(currentCalDate);
+            loadPackageConfig();
             loadBookedDates();
 
             document.getElementById('cal-prev-btn')?.addEventListener('click', () => {
@@ -2370,16 +2461,15 @@
             if (currentReservationMode === 'package') {
                 if (pkg !== 'none') basePrice = isWeekend ? packagePrices[pkg].weekend : packagePrices[pkg].weekday;
                 
-                // 정가(Original Price) 표시 로직: 주중/주말 구분 적용 (시간당 요금 기준)
-                const pkgOriginPrices = {
-                    day:      { weekday: 105000, weekend: 210000 },
-                    night:    { weekday: 150000, weekend: 180000 },
-                    allnight: { weekday: 285000, weekend: 450000 }
-                };
+                // 정가(Original Price) 표시: 같은 시간을 시간제 요금으로 이용했을 때의 금액
                 const originEl = document.getElementById('summary-pkg-origin-price');
                 if (originEl) {
+                    let originPrice = 0;
                     if (pkg !== 'none') {
-                        const originPrice = isWeekend ? pkgOriginPrices[pkg].weekend : pkgOriginPrices[pkg].weekday;
+                        const [ps, pe] = pkgRange(pkg, selectedDateObj);
+                        for (let h = ps; h < pe; h++) originPrice += getHourlyRate(h % 24, isWeekend);
+                    }
+                    if (pkg !== 'none' && originPrice > basePrice) {
                         originEl.innerText = originPrice.toLocaleString() + '원';
                         originEl.style.display = 'inline';
                     } else {
@@ -2421,11 +2511,8 @@
                     const nightPrice = isWeekend ? packagePrices.night.weekend : packagePrices.night.weekday;
                     const allnightPrice = isWeekend ? packagePrices.allnight.weekend : packagePrices.allnight.weekday;
 
-                    const pkgInfo = {
-                        allnight: { name: '올나잇 패키지', duration: 15 },
-                        night:    { name: '나이트 패키지', duration: 6 },
-                        day:      { name: '데이 패키지', duration: 7 }
-                    };
+                    const pkgInfo = {};
+                    MonoryPackages.KEYS.forEach(k => { pkgInfo[k] = { name: MonoryPackages.NAMES[k] + ' 패키지', duration: pkgFor(k, selectedDateObj).hours }; });
 
                     let recommendation = null;
                     if (basePrice > allnightPrice) {

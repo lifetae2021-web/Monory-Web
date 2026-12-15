@@ -19,7 +19,7 @@ const SITE_FILES = [
     'index.html', 'community.html', 'party.html', 'mypage.html', 'login.html', 'admin.html',
     'payment-success.html', 'terms.html', 'privacy.html', '404.html',
     // 스타일 / 스크립트
-    'style.css', 'admin.css', 'kakao-auth.js', 'version-badge.js',
+    'style.css', 'admin.css', 'kakao-auth.js', 'version-badge.js', 'package-config.js',
     // 데이터 / 검색엔진
     'version.json', 'robots.txt', 'sitemap.xml',
 ];
@@ -45,6 +45,11 @@ function copyFile(rel) {
     fs.mkdirSync(path.dirname(dst), { recursive: true });
     fs.copyFileSync(src, dst);
     return rel;
+}
+
+// 0) 패키지 설정 파일은 사이트용과 서버용이 같은 내용이어야 한다 (다르면 화면 요금과 결제 요금이 어긋난다)
+if (fs.readFileSync(path.join(ROOT, 'package-config.js'), 'utf8') !== fs.readFileSync(path.join(ROOT, 'functions', 'packages.js'), 'utf8')) {
+    fail('package-config.js 와 functions/packages.js 의 내용이 다릅니다. 한쪽을 고쳤다면 다른 쪽에 그대로 복사하세요.');
 }
 
 // 1) dist 비우고 다시 만들기

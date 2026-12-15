@@ -6,19 +6,19 @@
 // 브라우저가 보낸 금액·할인은 어디에서도 믿지 않는다. 요금표를 바꾸려면 이 파일의 상수만 고치면 된다.
 
 const admin = require("firebase-admin");
-const slots = require("./slots");
+const packages = require("./packages");
 
-// ── 요금표 (index.html 의 화면 표시용 요금표와 같은 값이어야 한다) ──
-const PACKAGE_PRICES = {
-    day:      { weekday: 70000,  weekend: 100000 },
-    night:    { weekday: 100000, weekend: 150000 },
-    allnight: { weekday: 150000, weekend: 220000 },
-};
-const PKG_LABELS = {
-    day: "데이 패키지 (10:00~17:00)",
-    night: "나이트 패키지 (18:00~24:00)",
-    allnight: "올나잇 패키지 (18:00~익일 09:00)",
-};
+// ── 패키지 시간·요금은 packages.js 에서 정한다 (관리자 페이지에서 저장한 monory_config/packages, 없으면 기본값) ──
+// 시간제 요금·추가 인원·옵션 요금은 아래 상수가 기준이다 (index.html 의 화면 표시용 값과 같아야 한다).
+async function loadPackageConfig(db) {
+    try {
+        const snap = await db.collection("monory_config").doc("packages").get();
+        return packages.sanitize(snap.exists ? snap.data() : null);
+    } catch (e) {
+        console.warn("패키지 설정을 읽지 못해 기본값을 씁니다:", e.message);
+        return packages.sanitize(null);
+    }
+}
 const EXTRA_PERSON_PRICE = 10000;
 const BASE_PERSON_COUNT = 8;
 const MAX_GUESTS = 20;
@@ -63,7 +63,8 @@ function str(v, max, label, { required = false } = {}) {
 }
 
 // 고객이 보낸 예약 내용을 검증하고 정리한다. 요금·할인은 여기서 정하지 않는다.
-function normalizeInput(input, nowMs) {
+// pkgConfig: loadPackageConfig 가 돌려준 패키지 설정 (없으면 기본값)
+function normalizeInput(input, nowMs, pkgConfig = packages.sanitize(null)) {
     const i = input || {};
     const bookingType = i.bookingType === "corporate" ? "corporate" : "personal";
     const guestName = str(i.guestName, 30, "예약자 성함", { required: true });
@@ -101,7 +102,7 @@ function normalizeInput(input, nowMs) {
     const date = `${yy}.${mm}.${dd} (${WEEKDAY_KO[probe.getUTCDay()]})`;
     const weekend = isWeekendDate(y, m, d);
 
-    let reservationMode, packageKey, packageName, startTime = null, endTime = null, totalHours = null, range;
+    let reservationMode, packageKey, packageName, startTime = null, endTime = null, totalHours = null, range, pkg = null;
     if (i.reservationMode === "hourly") {
         reservationMode = "hourly";
         startTime = Number(i.startTime); endTime = Number(i.endTime);
@@ -113,17 +114,19 @@ function normalizeInput(input, nowMs) {
         range = [startTime, endTime];
     } else {
         reservationMode = "package";
-        if (!PACKAGE_PRICES[i.packageKey]) fail("패키지를 선택해 주세요.");
-        packageKey = i.packageKey;
-        packageName = PKG_LABELS[packageKey];
-        range = slots.PKG_HOURS[packageKey];
+        // 이용 날짜에 적용되는 시간·요금 (예: 올나잇은 2027년 1월 이용분부터 익일 08시 퇴실)
+        pkg = packages.KEYS.includes(i.packageKey) ? packages.resolve(pkgConfig, i.packageKey, y, m, d) : null;
+        if (!pkg) fail("패키지를 선택해 주세요.");
+        packageKey = pkg.key;
+        packageName = pkg.label;
+        range = [pkg.start, pkg.end];
     }
 
     return {
         bookingType, guestName, phone, companyName, requests, usagePurpose, visitSource,
         refund,
         guestCount, date, dateParts: { y, m, d }, weekend,
-        reservationMode, packageKey, packageName, startTime, endTime, totalHours, range,
+        reservationMode, packageKey, packageName, startTime, endTime, totalHours, range, pkg,
         reviewPromise: i.reviewPromise === true,
         optPartition: i.optPartition === true,
         optCleaning: i.optCleaning === true,
@@ -140,7 +143,7 @@ function basePrice(b) {
         base = 0;
         for (let h = b.startTime; h < b.endTime; h++) base += hourlyRate(h % 24, b.weekend);
     } else {
-        base = b.weekend ? PACKAGE_PRICES[b.packageKey].weekend : PACKAGE_PRICES[b.packageKey].weekday;
+        base = b.weekend ? b.pkg.weekend : b.pkg.weekday;
     }
     const extra = b.guestCount > BASE_PERSON_COUNT ? (b.guestCount - BASE_PERSON_COUNT) * EXTRA_PERSON_PRICE : 0;
     const optPartition = b.optPartition ? PARTITION_PRICE : 0;
@@ -206,7 +209,7 @@ const newMerchantUid = (nowMs) => "MNRY-" + nowMs;
 
 // ── 결제 직전: 요금 계산 + 예약 내용 저장 (포인트 선차감은 호출부에서) ──
 async function createIntent(db, { uid, input, nowMs = Date.now(), memberName = null }) {
-    const b = normalizeInput(input, nowMs);
+    const b = normalizeInput(input, nowMs, await loadPackageConfig(db));
     const slotDocs = await loadSlots(db);
     if (hasConflict(slotDocs, b.dateParts, b.range)) fail("선택하신 시간에 이미 예약이 있습니다. 다른 날짜/시간을 선택해 주세요.");
 
@@ -229,6 +232,8 @@ async function createIntent(db, { uid, input, nowMs = Date.now(), memberName = n
             usagePurpose: b.usagePurpose, visitSource: b.visitSource, reviewPromise: b.reviewPromise,
             reservationMode: b.reservationMode, startTime: b.startTime, endTime: b.endTime, totalHours: b.totalHours,
             isWeekend: b.weekend,
+            // 패키지 예약은 판매한 이용 시간을 예약에 적어 둔다 (나중에 패키지 시간을 바꿔도 이 예약의 시간은 그대로)
+            ...(b.pkg ? { pkgStart: b.pkg.start, pkgEnd: b.pkg.end } : {}),
             optPartition: b.optPartition, optCleaning: b.optCleaning, optionsAmount: q.optPartition + q.optCleaning,
         },
         range: b.range, dateParts: b.dateParts,
@@ -320,7 +325,7 @@ async function finalizeIntent(db, { merchantUid, uid = null, impUid = null, paym
 }
 
 module.exports = {
-    PACKAGE_PRICES, PKG_LABELS, HOURLY, PARTITION_PRICE, cleaningPrice, REVIEW_PROMISE_DISCOUNT, POINT_MIN_USE,
+    loadPackageConfig, HOURLY, PARTITION_PRICE, cleaningPrice, REVIEW_PROMISE_DISCOUNT, POINT_MIN_USE,
     BookingError, normalizeInput, basePrice, quote, couponDiscount, hasConflict, isWeekendDate, hourlyRate,
     createIntent, finalizeIntent,
 };

@@ -6,7 +6,9 @@
 
 const crypto = require("crypto");
 
-// 패키지별 이용 시간 (시각 인덱스: 24 이상은 익일)
+// 패키지별 이용 시간 (시각 인덱스: 24 이상은 익일).
+// 예약에 이용 시간(pkgStart·pkgEnd)이 적혀 있지 않은 예전 예약에만 쓴다. 그 예약들은 이 시간으로 판매됐으므로 값을 바꾸지 않는다.
+// 지금 판매하는 패키지 시간은 packages.js (관리자 페이지에서 저장한 설정)에서 정한다.
 const PKG_HOURS = { day: [10, 17], night: [18, 24], allnight: [18, 33] };
 
 function slotId(reservationId) {
@@ -30,6 +32,7 @@ function slotFromReservation(r) {
     if (!date) return null;
     let range = null;
     if (r.reservationMode === "hourly" && r.startTime != null && r.endTime != null) range = [Number(r.startTime), Number(r.endTime)];
+    else if (Number.isInteger(r.pkgStart) && Number.isInteger(r.pkgEnd)) range = [r.pkgStart, r.pkgEnd];
     else if (PKG_HOURS[r.packageKey]) range = PKG_HOURS[r.packageKey];
     if (!range || !(range[1] > range[0])) return null;
     return { y: date.y, m: date.m, d: date.d, start: range[0], end: range[1] };
