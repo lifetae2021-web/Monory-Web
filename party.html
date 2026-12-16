@@ -301,7 +301,10 @@
         let list = [];
         try {
             const snap = await firebase.firestore().collection('parties').where('status', '==', 'open').get();
-            list = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+            // 이미 시작했거나 끝난 파티는 상태가 '모집 중'으로 남아 있어도 목록에서 뺀다 (관리자가 마감 처리를 잊어도 지난 파티가 뜨지 않게)
+            list = snap.docs.map((d) => ({ id: d.id, ...d.data() }))
+                .filter((p) => { const t = kstMs(p.date, p.startTime); return t === null || Date.now() < t; })
+                .sort((a, b) => String(a.date).localeCompare(String(b.date)));
         } catch (e) { console.warn(e); }
         if (list.length === 1) { location.replace('party.html?p=' + encodeURIComponent(list[0].id)); return; }
         $('app').innerHTML = `
