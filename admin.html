@@ -1203,6 +1203,14 @@
                 #section-reviews .rvm-actions { margin-left:auto; display:flex; gap:8px; }
                 #section-reviews .rvm-actions button { background:none; border:1px solid var(--border-color); color:var(--text-secondary); border-radius:7px; padding:5px 10px; font-size:0.8rem; cursor:pointer; }
                 #section-reviews .rvm-actions button.del { border-color:rgba(239,68,68,0.4); color:#ef4444; }
+                #section-reviews .rvm-photos { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+                #section-reviews .rvm-thumb { position:relative; width:84px; height:84px; border-radius:8px; overflow:hidden; border:1px solid var(--border-color); background:#000; }
+                #section-reviews .rvm-thumb img { width:100%; height:100%; object-fit:cover; display:block; }
+                #section-reviews .rvm-thumb button { position:absolute; top:3px; right:3px; width:22px; height:22px; border-radius:50%; border:0; background:rgba(0,0,0,0.7); color:#fff; font-size:0.75rem; cursor:pointer; line-height:1; }
+                #section-reviews .rvm-thumb .new { position:absolute; left:3px; bottom:3px; padding:1px 6px; border-radius:999px; background:var(--accent-gold); color:#111; font-size:0.65rem; font-weight:700; }
+                #section-reviews .rvm-add { width:84px; height:84px; border-radius:8px; border:1px dashed var(--border-color); background:none; color:var(--text-secondary); font-size:0.75rem; cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; }
+                #section-reviews .rvm-item-photos { display:flex; gap:6px; margin-top:10px; }
+                #section-reviews .rvm-item-photos img { width:64px; height:64px; object-fit:cover; border-radius:6px; border:1px solid var(--border-color); }
                 @media (max-width: 700px) { #section-reviews .rvm-form { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
             </style>
             <div class="panel" style="margin-bottom:20px;">
@@ -1215,6 +1223,11 @@
                     <label>작성일<input type="date" id="rvm-date" class="edit-input"></label>
                     <label>출처 태그<input type="text" id="rvm-source" class="edit-input" maxlength="20" list="rvm-source-list" placeholder="예: 네이버 리뷰"><datalist id="rvm-source-list"><option value="네이버 리뷰"><option value="스페이스클라우드 리뷰"><option value="카카오맵 리뷰"></datalist></label>
                     <label class="wide">본문<textarea id="rvm-content" class="edit-textarea" maxlength="2000" style="height:120px;" placeholder="후기 내용을 그대로 옮겨 적어 주세요."></textarea></label>
+                    <div class="wide">
+                        <div style="font-size:0.8rem; color:var(--text-secondary); margin-bottom:6px;">사진 <span id="rvm-photo-count">(0/3)</span> · 첫 번째 사진이 카드 대표 사진으로 보입니다</div>
+                        <div class="rvm-photos" id="rvm-photos"></div>
+                        <input type="file" id="rvm-file" accept="image/*" multiple style="display:none;">
+                    </div>
                     <div class="wide" style="display:flex; align-items:center; justify-content:flex-end; gap:12px;">
                         <span id="rvm-msg" style="font-size:0.85rem; margin-right:auto;"></span>
                         <button type="button" id="rvm-cancel" onclick="rvmReset()" style="display:none; background:none; border:1px solid var(--border-color); color:var(--text-secondary); border-radius:8px; padding:10px 14px; cursor:pointer;">수정 취소</button>
@@ -2811,11 +2824,82 @@
             const el = document.getElementById('rvm-msg');
             if (el) { el.textContent = text || ''; el.style.color = ok ? '#22c55e' : '#ef4444'; }
         }
+        // 사진: 최대 3장. rvmPhotos 는 화면에 보이는 순서 그대로이고, 이미 올라가 있는 사진({url})과 새로 고른 사진({file, preview})이 섞여 있다.
+        // 새 사진은 "저장"을 눌렀을 때 Storage 의 reviews/ 에 올리고, 주소를 photoUrls 배열에 넣는다 (회원 후기와 같은 자리·같은 필드).
+        const RVM_PHOTO_MAX = 3;
+        let rvmPhotos = [];
+        function rvmPhotoRender() {
+            const box = document.getElementById('rvm-photos');
+            if (!box) return;
+            document.getElementById('rvm-photo-count').textContent = '(' + rvmPhotos.length + '/' + RVM_PHOTO_MAX + ')';
+            box.innerHTML = rvmPhotos.map((p, i) => '<div class="rvm-thumb"><img src="' + rvmEsc(p.url || p.preview) + '" alt="">'
+                + (p.file ? '<span class="new">새 사진</span>' : '')
+                + '<button type="button" onclick="rvmPhotoRemove(' + i + ')" aria-label="사진 빼기">✕</button></div>').join('')
+                + (rvmPhotos.length < RVM_PHOTO_MAX ? '<button type="button" class="rvm-add" onclick="document.getElementById(\'rvm-file\').click()"><i class="fa-solid fa-camera"></i>사진 추가</button>' : '');
+        }
+        function rvmPhotoRemove(i) {
+            const p = rvmPhotos[i];
+            if (!p) return;
+            if (p.preview) URL.revokeObjectURL(p.preview);
+            rvmPhotos.splice(i, 1);
+            rvmPhotoRender();
+        }
+        function rvmPhotoPick(e) {
+            const files = Array.from(e.target.files || []);
+            e.target.value = '';
+            let skipped = 0;
+            files.forEach((f) => {
+                if (!/^image\//.test(f.type) || rvmPhotos.length >= RVM_PHOTO_MAX) { skipped++; return; }
+                rvmPhotos.push({ file: f, preview: URL.createObjectURL(f) });
+            });
+            rvmMsg(skipped ? '사진은 이미지 파일로 최대 ' + RVM_PHOTO_MAX + '장까지 넣을 수 있습니다. ' + skipped + '개는 빠졌습니다.' : '');
+            rvmPhotoRender();
+        }
+        function rvmPhotoSet(urls) {
+            rvmPhotos.forEach((p) => { if (p.preview) URL.revokeObjectURL(p.preview); });
+            rvmPhotos = (urls || []).slice(0, RVM_PHOTO_MAX).map((u) => ({ url: u }));
+            rvmPhotoRender();
+        }
+        // 큰 사진은 긴 변 1600px 의 JPEG 로 줄여 올린다 (사이트 속도, 저장소 5MB 제한). 줄이지 못하면 원본 그대로 올린다.
+        function rvmShrink(file) {
+            return new Promise((resolve) => {
+                const img = new Image(), src = URL.createObjectURL(file);
+                img.onload = () => {
+                    URL.revokeObjectURL(src);
+                    const max = 1600, scale = Math.min(1, max / Math.max(img.width, img.height));
+                    if (scale === 1 && file.size < 1024 * 1024) { resolve(file); return; }
+                    const cv = document.createElement('canvas');
+                    cv.width = Math.round(img.width * scale); cv.height = Math.round(img.height * scale);
+                    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+                    cv.toBlob((b) => resolve(b || file), 'image/jpeg', 0.85);
+                };
+                img.onerror = () => { URL.revokeObjectURL(src); resolve(file); };
+                img.src = src;
+            });
+        }
+        async function rvmPhotoUpload(file) {
+            const blob = await rvmShrink(file);
+            if (blob.size >= 5 * 1024 * 1024) throw new Error('사진 한 장이 5MB 를 넘습니다. 더 작은 사진으로 넣어 주세요.');
+            const type = blob.type || 'image/jpeg';
+            const ext = type === 'image/png' ? 'png' : type === 'image/webp' ? 'webp' : type === 'image/gif' ? 'gif' : 'jpg';
+            const ref = firebase.storage().ref('reviews/' + Date.now() + '_' + Math.random().toString(36).slice(2, 8) + '.' + ext);
+            const snap = await ref.put(blob, { contentType: type });
+            return snap.ref.getDownloadURL();
+        }
+        // 후기에서 빠진 사진 파일을 저장소에서도 지운다. 못 지워도 후기 저장은 그대로 둔다.
+        function rvmPhotoDelete(urls) {
+            return Promise.all((urls || []).map((u) => {
+                try { return firebase.storage().refFromURL(u).delete().catch((e) => console.warn('사진 파일 삭제 실패', e.code)); }
+                catch (e) { return null; }
+            }));
+        }
         function loadReviewAdmin() {
+            rvmPhotoRender();
             const dateEl = document.getElementById('rvm-date');
             if (dateEl && !dateEl.value) dateEl.value = rvmDateStr({ toDate: () => new Date() });
             if (rvmUnsub || typeof firebase === 'undefined') return;
             document.getElementById('rvm-form').addEventListener('submit', rvmSave);
+            document.getElementById('rvm-file').addEventListener('change', rvmPhotoPick);
             rvmUnsub = firebase.firestore().collection('reviews').orderBy('createdAt', 'desc').onSnapshot((snap) => {
                 rvmDocs = snap.docs.map((d) => Object.assign({ _id: d.id }, d.data()));
                 rvmRender();
@@ -2841,7 +2925,9 @@
                     + (r.external ? '<span class="rvm-tag">' + rvmEsc(r.source || '직접 등록') + '</span>' : '<span class="rvm-tag member">회원 후기</span>')
                     + (photos ? '<span style="color:var(--text-secondary); font-size:0.8rem;"><i class="fa-regular fa-images"></i> ' + photos + '</span>' : '')
                     + '<span class="rvm-actions"><button type="button" onclick="rvmEdit(\'' + rvmEsc(r._id) + '\')">수정</button><button type="button" class="del" onclick="rvmDelete(\'' + rvmEsc(r._id) + '\')">삭제</button></span>'
-                    + '</div><p class="rvm-text">' + rvmEsc(r.content) + '</p></div>';
+                    + '</div><p class="rvm-text">' + rvmEsc(r.content) + '</p>'
+                    + (photos ? '<div class="rvm-item-photos">' + r.photoUrls.map((u) => '<a href="' + rvmEsc(u) + '" target="_blank" rel="noopener"><img src="' + rvmEsc(u) + '" alt="" loading="lazy"></a>').join('') + '</div>' : '')
+                    + '</div>';
             }).join('');
         }
         function rvmReset() {
@@ -2852,6 +2938,7 @@
             document.getElementById('rvm-save-text').textContent = '후기 등록';
             document.getElementById('rvm-cancel').style.display = 'none';
             document.getElementById('rvm-source').disabled = false;
+            rvmPhotoSet([]);
         }
         function rvmEdit(id) {
             const r = rvmDocs.find((x) => x._id === id);
@@ -2864,6 +2951,7 @@
             // 회원이 쓴 후기에는 출처 태그를 붙이지 않는다 (외부 후기로 보이면 안 된다)
             document.getElementById('rvm-source').disabled = !r.external;
             document.getElementById('rvm-content').value = r.content || '';
+            rvmPhotoSet(Array.isArray(r.photoUrls) && r.photoUrls.length ? r.photoUrls : (r.photoUrl ? [r.photoUrl] : []));
             document.getElementById('rvm-form-title').textContent = r.external ? '후기 수정' : '회원 후기 수정';
             document.getElementById('rvm-save-text').textContent = '수정 저장';
             document.getElementById('rvm-cancel').style.display = '';
@@ -2887,24 +2975,41 @@
             let when = new Date(y, m - 1, d, now.getHours(), now.getMinutes(), now.getSeconds());
             if (editing && rvmDateStr(editing.createdAt) === dateVal) when = editing.createdAt.toDate();
             const ts = firebase.firestore.Timestamp.fromDate(when);
+            if (!editing && !source) { rvmMsg('출처 태그를 적어 주세요. (예: 네이버 리뷰)'); return; }
             const btn = document.getElementById('rvm-save');
             btn.disabled = true;
+            const uploaded = [];   // 이번 저장에서 새로 올린 사진 (후기 저장이 실패하면 도로 지운다)
             try {
                 const col = firebase.firestore().collection('reviews');
+                const photoUrls = [];
+                const newCount = rvmPhotos.filter((p) => p.file).length;
+                for (const p of rvmPhotos) {
+                    if (p.url) { photoUrls.push(p.url); continue; }
+                    rvmMsg('사진 올리는 중... (' + (uploaded.length + 1) + '/' + newCount + ')', true);
+                    const url = await rvmPhotoUpload(p.file);
+                    uploaded.push(url);
+                    photoUrls.push(url);
+                }
                 if (editing) {
-                    const patch = { authorName: name, rating, content, createdAt: ts, updatedAt: firebase.firestore.FieldValue.serverTimestamp() };
+                    const patch = { authorName: name, rating, content, photoUrls, createdAt: ts, updatedAt: firebase.firestore.FieldValue.serverTimestamp() };
                     if (editing.external) patch.source = source;
+                    const before = Array.isArray(editing.photoUrls) && editing.photoUrls.length ? editing.photoUrls : (editing.photoUrl ? [editing.photoUrl] : []);
+                    // 예전 방식(사진 한 장, photoUrl)으로 저장된 후기는 배열 하나로 정리한다
+                    if (editing.photoUrl) patch.photoUrl = firebase.firestore.FieldValue.delete();
                     await col.doc(rvmEditId).update(patch);
+                    uploaded.length = 0;
+                    rvmPhotoDelete(before.filter((u) => !photoUrls.includes(u)));
                     rvmReset();
                     rvmMsg('수정했습니다.', true);
                 } else {
-                    if (!source) { rvmMsg('출처 태그를 적어 주세요. (예: 네이버 리뷰)'); return; }
-                    await col.add({ external: true, source, authorName: name, authorProfile: '', rating, content, photoUrls: [], createdAt: ts });
+                    await col.add({ external: true, source, authorName: name, authorProfile: '', rating, content, photoUrls, createdAt: ts });
+                    uploaded.length = 0;
                     rvmReset();
                     rvmMsg('등록했습니다. 사이트 후기에 바로 보입니다.', true);
                 }
             } catch (err) {
                 console.error(err);
+                rvmPhotoDelete(uploaded);
                 rvmMsg('저장하지 못했습니다: ' + (err.message || err));
             } finally {
                 btn.disabled = false;
@@ -2917,6 +3022,7 @@
             if (!confirm(kind + '를 삭제할까요? 삭제하면 되돌릴 수 없습니다.\n\n' + (r.authorName || '-') + ' · ' + rvmDateStr(r.createdAt) + '\n' + String(r.content || '').slice(0, 80))) return;
             try {
                 await firebase.firestore().collection('reviews').doc(id).delete();
+                rvmPhotoDelete(Array.isArray(r.photoUrls) && r.photoUrls.length ? r.photoUrls : (r.photoUrl ? [r.photoUrl] : []));
                 if (rvmEditId === id) rvmReset();
                 rvmMsg('삭제했습니다.', true);
             } catch (err) {

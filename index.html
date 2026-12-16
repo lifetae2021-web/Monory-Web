@@ -38,12 +38,40 @@
         #booking-package-note { margin-top: 8px; font-size: 0.8rem; line-height: 1.5; color: #777; word-break: keep-all; }
         #booking-package-note:empty { display: none; }
         #booking-package-note b { color: #1a1a1a; margin-right: 4px; }
-        /* 후기: 출처 배지, 긴 본문 펼치기, 더보기 버튼 */
+        /* 후기: 가로로 넘겨 보는 캐러셀. 카드 크기를 통일하고, 긴 본문·여러 장 사진은 창(모달)에서 전체 보기 */
         .rv-source { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: rgba(3, 199, 90, 0.15); color: #2ee27f; font-size: 0.7rem; font-weight: 700; letter-spacing: 0; vertical-align: 1px; }
-        .rv-card-text.open { display: block; -webkit-line-clamp: unset; overflow: visible; }
-        .rv-toggle { align-self: flex-start; background: none; border: 0; padding: 0; color: var(--accent-gold); font-size: 0.82rem; cursor: pointer; text-decoration: underline; }
-        .rv-more-btn { background: none; border: 1px solid var(--accent-gold); color: var(--accent-gold); border-radius: 999px; padding: 12px 28px; font-size: 0.95rem; cursor: pointer; }
-        .rv-more-btn:hover { background: rgba(212, 175, 55, 0.1); }
+        .rv-toggle { align-self: flex-start; flex-shrink: 0; background: none; border: 0; padding: 0; color: var(--accent-gold); font-size: 0.82rem; cursor: pointer; text-decoration: underline; }
+        .rv-carousel { position: relative; }
+        #reviews-grid { display: flex; gap: 20px; overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; padding: 4px 2px 16px; scrollbar-width: thin; scrollbar-color: rgba(212, 175, 55, 0.45) transparent; }
+        #reviews-grid::-webkit-scrollbar { height: 6px; }
+        #reviews-grid::-webkit-scrollbar-thumb { background: rgba(212, 175, 55, 0.45); border-radius: 3px; }
+        #reviews-grid .rv-msg { width: 100%; margin: 0; text-align: center; color: #aaa; }
+        #reviews-grid .rv-card { flex: 0 0 min(320px, 82vw); height: 460px; scroll-snap-align: start; }
+        #reviews-grid.rv-nophoto .rv-card { height: 300px; }   /* 사진 있는 후기가 하나도 없으면 카드를 낮게 */
+        #reviews-grid .rv-card-photo { flex: 0 0 200px; aspect-ratio: auto; cursor: pointer; }
+        #reviews-grid .rv-card-body { min-height: 0; }
+        #reviews-grid .rv-card-text { flex: 1 1 auto; min-height: 0; white-space: pre-line; }
+        #reviews-grid .rv-card-foot { margin-top: auto; }
+        .rv-nav { position: absolute; top: calc(50% - 8px); transform: translateY(-50%); z-index: 2; width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(212, 175, 55, 0.5); background: rgba(20, 20, 20, 0.92); color: var(--accent-gold); font-size: 1rem; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: opacity 0.2s, background 0.2s; }
+        .rv-nav:hover { background: rgba(212, 175, 55, 0.18); }
+        .rv-nav:disabled { opacity: 0; pointer-events: none; }
+        .rv-nav.rv-prev { left: -16px; }
+        .rv-nav.rv-next { right: -16px; }
+        @media (max-width: 768px), (hover: none) { .rv-nav { display: none; } }
+        .rv-modal { position: fixed; inset: 0; z-index: 5000; display: flex; align-items: center; justify-content: center; padding: 20px; background: rgba(0, 0, 0, 0.78); }
+        .rv-modal[hidden] { display: none; }
+        .rv-modal-box { position: relative; width: 100%; max-width: 520px; max-height: 86vh; overflow-y: auto; background: #161616; border: 1px solid rgba(212, 175, 55, 0.35); border-radius: 16px; }
+        .rv-modal-close { position: sticky; top: 10px; float: right; margin: 10px 10px -46px 0; z-index: 2; width: 36px; height: 36px; border-radius: 50%; border: 0; background: rgba(0, 0, 0, 0.65); color: #fff; font-size: 1.1rem; cursor: pointer; }
+        .rv-modal-photowrap { position: relative; background: #000; }
+        .rv-modal-photos { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+        .rv-modal-photos::-webkit-scrollbar { display: none; }
+        .rv-modal-photos img { flex: 0 0 100%; width: 100%; height: min(46vh, 400px); object-fit: contain; scroll-snap-align: center; display: block; }
+        .rv-modal-photowrap .rv-nav { display: flex; top: 50%; width: 36px; height: 36px; }
+        .rv-modal-photowrap .rv-nav.rv-prev { left: 8px; }
+        .rv-modal-photowrap .rv-nav.rv-next { right: 8px; }
+        .rv-modal-count { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); padding: 3px 10px; border-radius: 999px; background: rgba(0, 0, 0, 0.65); color: #fff; font-size: 0.75rem; }
+        .rv-modal-body { padding: 20px 20px 22px; display: flex; flex-direction: column; gap: 12px; }
+        .rv-modal-text { margin: 0; color: #e2e2e2; font-size: 0.97rem; line-height: 1.75; white-space: pre-line; word-break: keep-all; overflow-wrap: anywhere; }
         /* 예약 달력의 마감 표시: 전체 마감은 흐리게 + "마감", 일부 마감은 작은 뱃지 */
         .bg-calendar .cal-day { position: relative; }
         .bg-calendar .cal-day .cal-badge { position: absolute; left: 0; right: 0; bottom: 3px; text-align: center; font-size: 0.56rem; font-weight: 700; line-height: 1; letter-spacing: -0.03em; pointer-events: none; }
@@ -440,11 +468,19 @@
                 </p>
             </div>
             
-            <div class="reviews-grid" id="reviews-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px;">
-                <p style="text-align:center; grid-column: 1/-1; color:#888;">리뷰를 불러오는 중입니다...</p>
+            <div class="rv-carousel">
+                <button type="button" class="rv-nav rv-prev" id="reviews-prev" aria-label="이전 후기" disabled><i class="fa-solid fa-chevron-left"></i></button>
+                <div class="reviews-grid" id="reviews-grid">
+                    <p class="rv-msg">리뷰를 불러오는 중입니다...</p>
+                </div>
+                <button type="button" class="rv-nav rv-next" id="reviews-next" aria-label="다음 후기" disabled><i class="fa-solid fa-chevron-right"></i></button>
             </div>
-            <div id="reviews-more-wrap" style="display:none; text-align:center; margin-top:28px;">
-                <button type="button" id="reviews-more-btn" class="rv-more-btn">후기 더보기</button>
+        </div>
+        <!-- 후기 전체 보기 창: 긴 본문과 여러 장의 사진을 한 번에 본다 -->
+        <div class="rv-modal" id="rv-modal" hidden>
+            <div class="rv-modal-box" role="dialog" aria-modal="true" aria-label="후기 전체 보기">
+                <button type="button" class="rv-modal-close" id="rv-modal-close" aria-label="닫기"><i class="fa-solid fa-xmark"></i></button>
+                <div id="rv-modal-content"></div>
             </div>
         </div>
     </section>
@@ -930,7 +966,8 @@
         // defer 스크립트 로딩 타이밍 문제를 해결하기 위해 폴링 방식 사용
         function waitForFirebase(callback, attempts) {
             attempts = attempts || 0;
-            if (typeof firebase !== 'undefined') {
+            // firebase 코드만 불러와지고 연결 설정(init.js)이 아직 안 끝난 순간에 시작하면 오류로 멈추므로, 앱이 만들어진 뒤에 시작한다
+            if (typeof firebase !== 'undefined' && firebase.apps && firebase.apps.length) {
                 callback();
             } else if (attempts < 50) { // 최대 5초 대기 (100ms * 50)
                 setTimeout(function() { waitForFirebase(callback, attempts + 1); }, 100);
@@ -1075,73 +1112,143 @@
                     if (typeof renderGallery === 'function') renderGallery(photos);
                 });
 
-                // 리뷰 모음 실시간 로딩: 처음에는 6개만 보여 주고 "더보기"를 누르면 전부 보여 준다
-                const REVIEW_FIRST = 6;
-                let reviewDocs = [], reviewShowAll = false;
+                // 리뷰 모음 실시간 로딩: 가로로 넘겨 보는 캐러셀. 카드 크기는 모두 같고, 잘린 본문·여러 장 사진은 창에서 전체를 본다
+                let reviewDocs = [];
                 const rvEsc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+                const rvParts = (data) => {
+                    const rating = Math.max(1, Math.min(5, Number(data.rating) || 5));
+                    let dateStr = '';
+                    if (data.createdAt && data.createdAt.toDate) {
+                        const d = data.createdAt.toDate();
+                        dateStr = d.getFullYear() + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + String(d.getDate()).padStart(2, '0');
+                    }
+                    return {
+                        stars: '<i class="fa-solid fa-star"></i>'.repeat(rating) + '<i class="fa-regular fa-star" style="opacity:.35"></i>'.repeat(5 - rating),
+                        photos: Array.isArray(data.photoUrls) && data.photoUrls.length ? data.photoUrls : (data.photoUrl ? [data.photoUrl] : []),
+                        // 출처 배지 (네이버 리뷰 등 외부에서 옮겨 온 후기)
+                        sourceHtml: data.source ? `<span class="rv-source">${rvEsc(data.source)}</span>` : '',
+                        footHtml: `
+                            <div class="rv-card-foot">
+                                <div class="rv-card-user">
+                                    <img src="${rvEsc(data.authorProfile || 'assets/favicon.png')}" alt="">
+                                    <span>${rvEsc(data.authorName)}</span>
+                                </div>
+                                <span class="rv-card-date">${dateStr}</span>
+                            </div>`
+                    };
+                };
+                // 카드 높이가 같으므로, 본문이 들어갈 자리에 맞춰 줄 수를 정하고 넘치는 후기에만 "더보기"를 보여 준다
+                function fitReviewCards() {
+                    document.querySelectorAll('#reviews-grid .rv-card').forEach(card => {
+                        const text = card.querySelector('.rv-card-text'), btn = card.querySelector('.rv-toggle');
+                        text.style.webkitLineClamp = 'unset';
+                        text.style.maxHeight = '';
+                        btn.style.display = 'none';
+                        if (text.scrollHeight <= text.clientHeight + 2) return;
+                        btn.style.display = 'inline-block';
+                        const lh = parseFloat(getComputedStyle(text).lineHeight) || 26;
+                        const lines = Math.max(1, Math.floor((text.clientHeight + 1) / lh));
+                        text.style.webkitLineClamp = String(lines);
+                        text.style.maxHeight = (lines * lh) + 'px';   // 잘린 줄 아래로 다음 줄이 비쳐 보이지 않게
+                    });
+                }
+                function updateReviewNav() {
+                    const grid = document.getElementById('reviews-grid');
+                    const prev = document.getElementById('reviews-prev'), next = document.getElementById('reviews-next');
+                    if (!grid || !prev || !next) return;
+                    prev.disabled = grid.scrollLeft <= 4;
+                    next.disabled = grid.scrollLeft + grid.clientWidth >= grid.scrollWidth - 4;
+                }
                 function renderReviews() {
                     const grid = document.getElementById('reviews-grid');
-                    const moreWrap = document.getElementById('reviews-more-wrap');
                     if (!grid) return;
                     if (!reviewDocs.length) {
-                        grid.innerHTML = '<p style="text-align:center; grid-column: 1/-1; color:#aaa;">아직 등록된 리뷰가 없습니다. 첫 리뷰의 주인공이 되어보세요!</p>';
-                        if (moreWrap) moreWrap.style.display = 'none';
+                        grid.innerHTML = '<p class="rv-msg">아직 등록된 리뷰가 없습니다. 첫 리뷰의 주인공이 되어보세요!</p>';
+                        updateReviewNav();
                         return;
                     }
-                    const list = reviewShowAll ? reviewDocs : reviewDocs.slice(0, REVIEW_FIRST);
-                    grid.innerHTML = list.map(data => {
-                        const rating = Math.max(1, Math.min(5, Number(data.rating) || 5));
-                        const stars = '<i class="fa-solid fa-star"></i>'.repeat(rating) + '<i class="fa-regular fa-star" style="opacity:.35"></i>'.repeat(5 - rating);
-                        const photos = Array.isArray(data.photoUrls) && data.photoUrls.length ? data.photoUrls : (data.photoUrl ? [data.photoUrl] : []);
-                        let dateStr = '';
-                        if (data.createdAt && data.createdAt.toDate) {
-                            const d = data.createdAt.toDate();
-                            dateStr = d.getFullYear() + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + String(d.getDate()).padStart(2, '0');
-                        }
-                        const photoHtml = photos.length ? `
-                            <div class="rv-card-photo">
-                                <img src="${rvEsc(photos[0])}" alt="이용 후기 사진" loading="lazy">
-                                ${photos.length > 1 ? `<span class="rv-more"><i class="fa-regular fa-images"></i> ${photos.length}</span>` : ''}
+                    grid.innerHTML = reviewDocs.map((data, idx) => {
+                        const v = rvParts(data);
+                        const photoHtml = v.photos.length ? `
+                            <div class="rv-card-photo" data-rv-open="${idx}">
+                                <img src="${rvEsc(v.photos[0])}" alt="이용 후기 사진" loading="lazy">
+                                ${v.photos.length > 1 ? `<span class="rv-more"><i class="fa-regular fa-images"></i> ${v.photos.length}</span>` : ''}
                             </div>` : '';
-                        // 출처 배지 (네이버 리뷰 등 외부에서 옮겨 온 후기)
-                        const sourceHtml = data.source ? `<span class="rv-source">${rvEsc(data.source)}</span>` : '';
                         return `
                             <article class="rv-card">
                                 ${photoHtml}
                                 <div class="rv-card-body">
-                                    <div class="rv-card-stars">${stars}${sourceHtml}</div>
+                                    <div class="rv-card-stars">${v.stars}${v.sourceHtml}</div>
                                     <p class="rv-card-text">${rvEsc(data.content)}</p>
-                                    <button type="button" class="rv-toggle" style="display:none;">더보기</button>
-                                    <div class="rv-card-foot">
-                                        <div class="rv-card-user">
-                                            <img src="${rvEsc(data.authorProfile || 'assets/favicon.png')}" alt="">
-                                            <span>${rvEsc(data.authorName)}</span>
-                                        </div>
-                                        <span class="rv-card-date">${dateStr}</span>
-                                    </div>
+                                    <button type="button" class="rv-toggle" data-rv-open="${idx}" style="display:none;">더보기</button>
+                                    ${v.footHtml}
                                 </div>
                             </article>`;
                     }).join('');
-                    // 본문이 5줄을 넘겨 잘린 후기에만 펼치기 버튼을 보여 준다
-                    grid.querySelectorAll('.rv-card').forEach(card => {
-                        const text = card.querySelector('.rv-card-text'), btn = card.querySelector('.rv-toggle');
-                        if (text.scrollHeight > text.clientHeight + 2) btn.style.display = 'inline-block';
-                        btn.addEventListener('click', () => {
-                            const open = text.classList.toggle('open');
-                            btn.textContent = open ? '접기' : '더보기';
-                        });
-                    });
-                    if (moreWrap) {
-                        const hidden = reviewDocs.length - REVIEW_FIRST;
-                        moreWrap.style.display = hidden > 0 ? 'block' : 'none';
-                        document.getElementById('reviews-more-btn').textContent = reviewShowAll ? '후기 접기' : `후기 더보기 (+${hidden})`;
-                    }
+                    grid.classList.toggle('rv-nophoto', !grid.querySelector('.rv-card-photo'));
+                    grid.scrollLeft = 0;
+                    fitReviewCards();
+                    updateReviewNav();
                 }
-                document.getElementById('reviews-more-btn')?.addEventListener('click', () => {
-                    reviewShowAll = !reviewShowAll;
-                    renderReviews();
-                    if (!reviewShowAll) document.getElementById('reviews')?.scrollIntoView({ block: 'start' });
-                });
+                // 후기 전체 보기 창
+                let rvModalPrevOverflow = '';
+                function openReviewModal(idx) {
+                    const data = reviewDocs[idx], modal = document.getElementById('rv-modal');
+                    if (!data || !modal) return;
+                    const v = rvParts(data);
+                    document.getElementById('rv-modal-content').innerHTML = `
+                        ${v.photos.length ? `<div class="rv-modal-photowrap">
+                            <div class="rv-modal-photos" id="rv-modal-photos">${v.photos.map(u => `<img src="${rvEsc(u)}" alt="이용 후기 사진">`).join('')}</div>
+                            ${v.photos.length > 1 ? `
+                            <button type="button" class="rv-nav rv-prev" data-rv-photo="-1" aria-label="이전 사진"><i class="fa-solid fa-chevron-left"></i></button>
+                            <button type="button" class="rv-nav rv-next" data-rv-photo="1" aria-label="다음 사진"><i class="fa-solid fa-chevron-right"></i></button>
+                            <span class="rv-modal-count" id="rv-modal-count">1 / ${v.photos.length}</span>` : ''}
+                        </div>` : ''}
+                        <div class="rv-modal-body">
+                            <div class="rv-card-stars">${v.stars}${v.sourceHtml}</div>
+                            <p class="rv-modal-text">${rvEsc(data.content)}</p>
+                            ${v.footHtml}
+                        </div>`;
+                    // 창 안의 사진도 옆으로 넘겨 본다 (손가락으로 밀거나 화살표)
+                    const strip = document.getElementById('rv-modal-photos'), count = document.getElementById('rv-modal-count');
+                    if (strip && count) strip.addEventListener('scroll', () => {
+                        count.textContent = (Math.round(strip.scrollLeft / strip.clientWidth) + 1) + ' / ' + v.photos.length;
+                    }, { passive: true });
+                    if (modal.hidden) rvModalPrevOverflow = document.body.style.overflow;
+                    document.body.style.overflow = 'hidden';
+                    modal.hidden = false;
+                    modal.querySelector('.rv-modal-box').scrollTop = 0;
+                }
+                function closeReviewModal() {
+                    const modal = document.getElementById('rv-modal');
+                    if (!modal || modal.hidden) return;
+                    modal.hidden = true;
+                    document.body.style.overflow = rvModalPrevOverflow;
+                }
+                (function initReviewCarousel() {
+                    const grid = document.getElementById('reviews-grid');
+                    if (!grid) return;
+                    const step = (dir) => {
+                        const card = grid.querySelector('.rv-card');
+                        grid.scrollBy({ left: dir * ((card ? card.offsetWidth : 320) + 20), behavior: 'smooth' });
+                    };
+                    document.getElementById('reviews-prev')?.addEventListener('click', () => step(-1));
+                    document.getElementById('reviews-next')?.addEventListener('click', () => step(1));
+                    grid.addEventListener('scroll', updateReviewNav, { passive: true });
+                    grid.addEventListener('click', (e) => {
+                        const t = e.target.closest('[data-rv-open]');
+                        if (t) openReviewModal(Number(t.dataset.rvOpen));
+                    });
+                    window.addEventListener('resize', () => { fitReviewCards(); updateReviewNav(); });
+                    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { fitReviewCards(); updateReviewNav(); });
+                    document.getElementById('rv-modal-close')?.addEventListener('click', closeReviewModal);
+                    document.getElementById('rv-modal')?.addEventListener('click', (e) => {
+                        if (e.target.id === 'rv-modal') { closeReviewModal(); return; }
+                        const nav = e.target.closest('[data-rv-photo]'), strip = document.getElementById('rv-modal-photos');
+                        if (nav && strip) strip.scrollBy({ left: Number(nav.dataset.rvPhoto) * strip.clientWidth, behavior: 'smooth' });
+                    });
+                    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeReviewModal(); });
+                })();
                 db.collection("reviews").orderBy('createdAt', 'desc').limit(200).onSnapshot((snapshot) => {
                     reviewDocs = snapshot.docs.map(doc => doc.data());
                     renderReviews();

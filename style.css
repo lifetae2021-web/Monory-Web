@@ -2361,9 +2361,6 @@ textarea.s2-input {
 .rv-card-user img { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
 .rv-card-user span { color: #aaa; font-size: 0.85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rv-card-date { color: #777; font-size: 0.78rem; flex-shrink: 0; }
-@media (max-width: 768px) {
-    #reviews-grid { grid-template-columns: 1fr !important; gap: 16px !important; }
-}
 
 /* ── 시간제 시간표 ──────────────────────────────────────────────
    칸 하나 = 1시간. 시작 칸을 누르면 3시간이 잡히고, 끝 칸을 눌러 늘린다. */
