@@ -403,7 +403,7 @@
                 <h1>${esc(p.title)}</h1>
                 <div class="meta">
                     <div><i class="fa-regular fa-calendar"></i>${esc(partyWhen(p))}</div>
-                    <div><i class="fa-solid fa-location-dot"></i>모노리 · 부산 서면</div>
+                    <div><i class="fa-solid fa-location-dot"></i>${esc(p.place || '모노리 · 부산 서면')}</div>
                     <div><i class="fa-solid fa-champagne-glasses"></i>주류 무료 제공 · 청소년 참여 불가</div>
                 </div>
             </div>
