@@ -42,11 +42,20 @@
         .rv-source { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: rgba(3, 199, 90, 0.15); color: #2ee27f; font-size: 0.7rem; font-weight: 700; letter-spacing: 0; vertical-align: 1px; }
         .rv-toggle { align-self: flex-start; flex-shrink: 0; background: none; border: 0; padding: 0; color: var(--accent-gold); font-size: 0.82rem; cursor: pointer; text-decoration: underline; }
         .rv-carousel { position: relative; }
-        #reviews-grid { display: flex; gap: 20px; overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; padding: 4px 2px 16px; scrollbar-width: thin; scrollbar-color: rgba(212, 175, 55, 0.45) transparent; }
+        #reviews-grid { display: flex; gap: 20px; overflow-x: auto; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; padding: 4px 2px 16px; scrollbar-width: thin; scrollbar-color: rgba(212, 175, 55, 0.45) transparent; }
         #reviews-grid::-webkit-scrollbar { height: 6px; }
         #reviews-grid::-webkit-scrollbar-thumb { background: rgba(212, 175, 55, 0.45); border-radius: 3px; }
         #reviews-grid .rv-msg { width: 100%; margin: 0; text-align: center; color: #aaa; }
-        #reviews-grid .rv-card { flex: 0 0 min(320px, 82vw); height: 460px; scroll-snap-align: start; }
+        #reviews-grid .rv-card { flex: 0 0 min(320px, 82vw); height: 460px; }
+        /* 자동으로 흐르는 동안에는 끝이 이어지므로 스크롤 막대를 숨긴다 */
+        #reviews-grid.rv-loop { scrollbar-width: none; }
+        #reviews-grid.rv-loop::-webkit-scrollbar { display: none; }
+        /* 사진이 오기 전에는 검은 칸 대신 은은한 자리 표시를 보여 주고, 다 받으면 부드럽게 나타난다 */
+        .ph-wait { background: linear-gradient(100deg, #17171a 30%, #24242a 50%, #17171a 70%) 0 0 / 200% 100%; animation: phWait 1.4s linear infinite; }
+        .ph-wait > img { opacity: 0; transition: opacity 0.35s; }
+        .ph-wait > img.ph-in { opacity: 1; }
+        @keyframes phWait { to { background-position: -200% 0; } }
+        @media (prefers-reduced-motion: reduce) { .ph-wait { animation: none; } }
         #reviews-grid.rv-nophoto .rv-card { height: 300px; }   /* 사진 있는 후기가 하나도 없으면 카드를 낮게 */
         #reviews-grid .rv-card-photo { flex: 0 0 200px; aspect-ratio: auto; cursor: pointer; }
         #reviews-grid .rv-card-body { min-height: 0; }
@@ -315,6 +324,17 @@
         if (e.key === 'Escape') closeLightbox();
     });
 
+    // 목록·카드에는 작은 사진(원본 옆에 '_t.jpg' 로 올려 둔 것)을 쓴다. 작은 사진이 없으면 원본으로 바꿔 보여 준다.
+    function monoryThumb(url) {
+        const m = String(url || '').match(/^(https:\/\/firebasestorage\.googleapis\.com\/v0\/b\/[^/]+\/o\/)([^?]+)\?/);
+        if (!m) return url;
+        try { return m[1] + encodeURIComponent(decodeURIComponent(m[2]).replace(/\.[^./]+$/, '') + '_t.jpg') + '?alt=media'; }
+        catch (e) { return url; }
+    }
+    function monoryImgFallback(img) {
+        const full = img.getAttribute('data-full');
+        if (full && img.getAttribute('src') !== full) img.setAttribute('src', full);
+    }
     function renderGallery(photos) {
         _galleryPhotos = photos;
         const grid = document.getElementById('gallery-grid');
@@ -337,16 +357,16 @@
                 padding-top: ${photos.length === 1 ? '45%' : '66.66%'};
                 overflow: hidden;
                 cursor: pointer;
-                background: #0a0a0c;
                 border-radius: ${photos.length <= 3 ? '10px' : '4px'};
-            ">
-                <img src="${p.url}" alt="${p.caption || '공간 사진 ' + (i+1)}"
-                    loading="lazy"
+            " class="ph-wait">
+                <img src="${photos.length <= 2 ? p.url : monoryThumb(p.url)}" data-full="${p.url}" alt="${p.caption || '공간 사진 ' + (i+1)}"
+                    loading="lazy" decoding="async"
+                    onload="this.classList.add('ph-in')" onerror="monoryImgFallback(this)"
                     style="
                         position: absolute; top:0; left:0;
                         width:100%; height:100%;
                         object-fit: cover;
-                        transition: transform 0.4s ease, filter 0.3s;
+                        transition: transform 0.4s ease, filter 0.3s, opacity 0.35s;
                     "
                     onmouseover="this.style.transform='scale(1.05)'; this.style.filter='brightness(1.1)'"
                     onmouseout="this.style.transform='scale(1)'; this.style.filter='brightness(1)'"
@@ -1156,6 +1176,7 @@
                     const grid = document.getElementById('reviews-grid');
                     const prev = document.getElementById('reviews-prev'), next = document.getElementById('reviews-next');
                     if (!grid || !prev || !next) return;
+                    if (rvLoop.on) { prev.disabled = next.disabled = false; return; }   // 끝이 이어져 있어 양쪽 다 계속 넘길 수 있다
                     prev.disabled = grid.scrollLeft <= 4;
                     next.disabled = grid.scrollLeft + grid.clientWidth >= grid.scrollWidth - 4;
                 }
@@ -1170,8 +1191,8 @@
                     grid.innerHTML = reviewDocs.map((data, idx) => {
                         const v = rvParts(data);
                         const photoHtml = v.photos.length ? `
-                            <div class="rv-card-photo" data-rv-open="${idx}">
-                                <img src="${rvEsc(v.photos[0])}" alt="이용 후기 사진" loading="lazy">
+                            <div class="rv-card-photo ph-wait" data-rv-open="${idx}">
+                                <img src="${rvEsc(monoryThumb(v.photos[0]))}" data-full="${rvEsc(v.photos[0])}" alt="이용 후기 사진" decoding="async" onload="this.classList.add('ph-in')" onerror="monoryImgFallback(this)">
                                 ${v.photos.length > 1 ? `<span class="rv-more"><i class="fa-regular fa-images"></i> ${v.photos.length}</span>` : ''}
                             </div>` : '';
                         return `
@@ -1187,8 +1208,45 @@
                     }).join('');
                     grid.classList.toggle('rv-nophoto', !grid.querySelector('.rv-card-photo'));
                     grid.scrollLeft = 0;
+                    setupReviewLoop();
                     fitReviewCards();
                     updateReviewNav();
+                }
+                // 자동 흐름(러닝머신처럼 천천히 옆으로 흐른다). 마우스를 올리거나 손가락을 대면 멈추고, 떼면 다시 흐른다.
+                // 끝이 끊기지 않도록 카드 묶음을 한 번 더 이어 붙이고, 한 묶음만큼 지나가면 처음 자리로 되돌린다.
+                const RV_SPEED = 40;   // 1초에 흐르는 거리(px)
+                const rvLoop = { on: false, span: 0, pos: 0, hover: false, touch: false, modal: false, visible: true, last: 0, resumeAt: 0 };
+                function setupReviewLoop() {
+                    const grid = document.getElementById('reviews-grid');
+                    const cards = [...grid.querySelectorAll('.rv-card')];
+                    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                    rvLoop.on = false;
+                    grid.classList.remove('rv-loop');
+                    if (reduce || cards.length < 2 || grid.scrollWidth <= grid.clientWidth + 4) return;
+                    cards.forEach(c => { const k = c.cloneNode(true); k.setAttribute('aria-hidden', 'true'); k.classList.add('rv-clone'); grid.appendChild(k); });
+                    rvLoop.span = grid.querySelector('.rv-clone').offsetLeft - cards[0].offsetLeft;
+                    rvLoop.pos = 0;
+                    rvLoop.on = rvLoop.span > 0;
+                    grid.classList.toggle('rv-loop', rvLoop.on);
+                }
+                function reviewLoopTick(now) {
+                    requestAnimationFrame(reviewLoopTick);
+                    const grid = document.getElementById('reviews-grid');
+                    const dt = Math.min(100, now - (rvLoop.last || now));
+                    rvLoop.last = now;
+                    if (!grid || !rvLoop.on) return;
+                    const paused = rvLoop.hover || rvLoop.touch || rvLoop.modal || !rvLoop.visible || now < rvLoop.resumeAt;
+                    if (paused) {
+                        // 멈춰 있는 동안 손으로 넘긴 자리에서 이어 간다. 양 끝에 닿으면 같은 그림의 반대편으로 옮겨 계속 넘길 수 있게 한다
+                        let x = grid.scrollLeft;
+                        if (x >= rvLoop.span) { x -= rvLoop.span; grid.scrollLeft = x; }
+                        else if (x <= 0 && (rvLoop.hover || rvLoop.touch)) { x += rvLoop.span; grid.scrollLeft = x; }
+                        rvLoop.pos = x;
+                        return;
+                    }
+                    rvLoop.pos += RV_SPEED * dt / 1000;
+                    if (rvLoop.pos >= rvLoop.span) rvLoop.pos -= rvLoop.span;
+                    grid.scrollLeft = rvLoop.pos;
                 }
                 // 후기 전체 보기 창
                 let rvModalPrevOverflow = '';
@@ -1216,6 +1274,7 @@
                     }, { passive: true });
                     if (modal.hidden) rvModalPrevOverflow = document.body.style.overflow;
                     document.body.style.overflow = 'hidden';
+                    rvLoop.modal = true;
                     modal.hidden = false;
                     modal.querySelector('.rv-modal-box').scrollTop = 0;
                 }
@@ -1223,6 +1282,7 @@
                     const modal = document.getElementById('rv-modal');
                     if (!modal || modal.hidden) return;
                     modal.hidden = true;
+                    rvLoop.modal = false;
                     document.body.style.overflow = rvModalPrevOverflow;
                 }
                 (function initReviewCarousel() {
@@ -1239,7 +1299,20 @@
                         const t = e.target.closest('[data-rv-open]');
                         if (t) openReviewModal(Number(t.dataset.rvOpen));
                     });
-                    window.addEventListener('resize', () => { fitReviewCards(); updateReviewNav(); });
+                    const wrap = grid.closest('.rv-carousel') || grid;
+                    wrap.addEventListener('mouseenter', () => { rvLoop.hover = true; });
+                    wrap.addEventListener('mouseleave', () => { rvLoop.hover = false; });
+                    grid.addEventListener('touchstart', () => { rvLoop.touch = true; }, { passive: true });
+                    const touchEnd = () => { rvLoop.touch = false; rvLoop.resumeAt = performance.now() + 2500; };   // 손을 떼고 밀리는 동안은 기다린다
+                    grid.addEventListener('touchend', touchEnd, { passive: true });
+                    grid.addEventListener('touchcancel', touchEnd, { passive: true });
+                    if ('IntersectionObserver' in window) new IntersectionObserver((es) => { rvLoop.visible = es[0].isIntersecting; }).observe(grid);
+                    requestAnimationFrame(reviewLoopTick);
+                    window.addEventListener('resize', () => {
+                        const first = grid.querySelector('.rv-card'), clone = grid.querySelector('.rv-clone');
+                        if (rvLoop.on && first && clone) rvLoop.span = clone.offsetLeft - first.offsetLeft;
+                        fitReviewCards(); updateReviewNav();
+                    });
                     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { fitReviewCards(); updateReviewNav(); });
                     document.getElementById('rv-modal-close')?.addEventListener('click', closeReviewModal);
                     document.getElementById('rv-modal')?.addEventListener('click', (e) => {

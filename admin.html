@@ -1933,6 +1933,7 @@
                 try {
                     const storage = firebase.storage();
                     const ref = storage.refFromURL(url);
+                    photoDeleteThumb(url);
                     ref.delete().catch(() => {}); // Storage 삭제 실패해도 무시
                 } catch(e) {}
             }).catch(e => alert('삭제 오류: ' + e.message));
@@ -2051,7 +2052,7 @@
                 btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> (${i + 1}/${total}) 업로드 중...`;
 
                 await new Promise((resolve, reject) => {
-                    const task = ref.put(fileToUpload);
+                    const task = ref.put(fileToUpload, { contentType: fileToUpload.type || 'image/jpeg', cacheControl: PHOTO_CACHE });
                     task.on('state_changed',
                         (snap) => {
                             const filePct = (snap.bytesTransferred / snap.totalBytes) * 100;
@@ -2061,6 +2062,7 @@
                         },
                         (err) => { alert('업로드 실패: ' + err.message); reject(err); },
                         async () => {
+                            await photoUploadThumb(fileToUpload, path);
                             const url = await task.snapshot.ref.getDownloadURL();
                             await db.collection('gallery_photos').add({
                                 url: url,
@@ -2877,19 +2879,52 @@
                 img.src = src;
             });
         }
+        // 사이트 속도용: 사진은 브라우저가 1년 동안 저장해 두게 하고(파일 이름이 매번 달라 바뀔 일이 없다),
+        // 목록·카드에 쓸 작은 사진(긴 변 800px)을 원본 옆에 '<이름>_t.jpg' 로 함께 올린다. 사이트는 작은 사진이 없으면 원본을 쓴다.
+        const PHOTO_CACHE = 'public, max-age=31536000, immutable';
+        const photoThumbPath = (path) => path.replace(/\.[^./]+$/, '') + '_t.jpg';
+        function photoMakeThumb(file) {
+            return new Promise((resolve) => {
+                const img = new Image(), src = URL.createObjectURL(file);
+                img.onload = () => {
+                    URL.revokeObjectURL(src);
+                    const scale = Math.min(1, 800 / Math.max(img.width, img.height));
+                    const cv = document.createElement('canvas');
+                    cv.width = Math.max(1, Math.round(img.width * scale)); cv.height = Math.max(1, Math.round(img.height * scale));
+                    const cx = cv.getContext('2d');
+                    cx.fillStyle = '#000'; cx.fillRect(0, 0, cv.width, cv.height);   // 투명한 PNG 는 검은 바탕으로
+                    cx.drawImage(img, 0, 0, cv.width, cv.height);
+                    cv.toBlob((b) => resolve(b), 'image/jpeg', 0.7);
+                };
+                img.onerror = () => { URL.revokeObjectURL(src); resolve(null); };
+                img.src = src;
+            });
+        }
+        // 작은 사진 올리기는 실패해도 원본 저장을 막지 않는다
+        async function photoUploadThumb(file, path) {
+            try {
+                const thumb = await photoMakeThumb(file);
+                if (thumb) await firebase.storage().ref(photoThumbPath(path)).put(thumb, { contentType: 'image/jpeg', cacheControl: PHOTO_CACHE });
+            } catch (e) { console.warn('작은 사진 올리기 실패', e.code || e); }
+        }
+        function photoDeleteThumb(url) {
+            try { const ref = firebase.storage().refFromURL(url); return firebase.storage().ref(photoThumbPath(ref.fullPath)).delete().catch(() => {}); }
+            catch (e) { return null; }
+        }
         async function rvmPhotoUpload(file) {
             const blob = await rvmShrink(file);
             if (blob.size >= 5 * 1024 * 1024) throw new Error('사진 한 장이 5MB 를 넘습니다. 더 작은 사진으로 넣어 주세요.');
             const type = blob.type || 'image/jpeg';
             const ext = type === 'image/png' ? 'png' : type === 'image/webp' ? 'webp' : type === 'image/gif' ? 'gif' : 'jpg';
-            const ref = firebase.storage().ref('reviews/' + Date.now() + '_' + Math.random().toString(36).slice(2, 8) + '.' + ext);
-            const snap = await ref.put(blob, { contentType: type });
+            const path = 'reviews/' + Date.now() + '_' + Math.random().toString(36).slice(2, 8) + '.' + ext;
+            const snap = await firebase.storage().ref(path).put(blob, { contentType: type, cacheControl: PHOTO_CACHE });
+            await photoUploadThumb(blob, path);
             return snap.ref.getDownloadURL();
         }
         // 후기에서 빠진 사진 파일을 저장소에서도 지운다. 못 지워도 후기 저장은 그대로 둔다.
         function rvmPhotoDelete(urls) {
             return Promise.all((urls || []).map((u) => {
-                try { return firebase.storage().refFromURL(u).delete().catch((e) => console.warn('사진 파일 삭제 실패', e.code)); }
+                try { photoDeleteThumb(u); return firebase.storage().refFromURL(u).delete().catch((e) => console.warn('사진 파일 삭제 실패', e.code)); }
                 catch (e) { return null; }
             }));
         }
