@@ -446,10 +446,12 @@ exports.portoneWebhook = onRequest({ secrets: [...SECRETS, ...TELEGRAM_SECRETS] 
 
 // ── 5. 포인트 ────────────────────────────────────────────────
 const ADMIN_ROLES = ["super_admin", "admin", "general_admin"];
+// 이메일 로그인 최고 관리자 계정(uid). "이메일이 있으면 관리자"로 보지 않고 이 목록만 인정한다 (firestore.rules·storage.rules 와 같은 목록)
+const ADMIN_EMAIL_UIDS = ["VeqeOzTdN8ZpARSuFLfi9yIihJI2"];
 
 async function assertAdmin(request) {
     if (!request.auth) throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
-    if (request.auth.token.email) return; // 이메일 로그인 관리자(최고 관리자 대행)
+    if (ADMIN_EMAIL_UIDS.includes(request.auth.uid)) return; // 이메일 로그인 관리자(최고 관리자 대행)
     const m = await admin.firestore().collection("members").doc(String(request.auth.uid)).get();
     if (!m.exists || !ADMIN_ROLES.includes(m.data().role)) {
         throw new HttpsError("permission-denied", "관리자 권한이 필요합니다.");
@@ -459,7 +461,7 @@ async function assertAdmin(request) {
 // 파티 운영자(party_manager)도 파티 신청 심사·취소는 할 수 있다. 그 밖의 관리 기능은 assertAdmin 만 통과한다.
 async function assertPartyStaff(request) {
     if (!request.auth) throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
-    if (request.auth.token.email) return;
+    if (ADMIN_EMAIL_UIDS.includes(request.auth.uid)) return;
     const m = await admin.firestore().collection("members").doc(String(request.auth.uid)).get();
     if (!m.exists || ![...ADMIN_ROLES, "party_manager"].includes(m.data().role)) {
         throw new HttpsError("permission-denied", "관리자 또는 파티 운영자 권한이 필요합니다.");

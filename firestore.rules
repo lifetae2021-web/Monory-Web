@@ -2,9 +2,11 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     
-    // 이메일 기반 관리자 (Firebase Auth)인지 확인하는 함수
+    // 이메일 로그인 최고 관리자: 아래에 적힌 계정(uid)만 인정한다.
+    // 예전에는 "이메일이 있는 계정이면 관리자"였는데, 누가 이메일 계정을 새로 만들면 관리자가 될 수 있어 바꿨다 (2026-12-17).
+    // 관리자 이메일 계정을 새로 만들면 그 uid 를 여기와 storage.rules, functions/index.js 의 ADMIN_EMAIL_UIDS 에 같이 넣는다.
     function isFirebaseAuthAdmin() {
-      return request.auth != null && request.auth.token.email != null;
+      return request.auth != null && request.auth.uid in ['VeqeOzTdN8ZpARSuFLfi9yIihJI2'];
     }
     
     // 카카오 기반 관리자인지 확인하는 함수 (members 컬렉션의 role 참조)

@@ -56,6 +56,8 @@ function str(v, max, label, { required = false } = {}) {
     const s = typeof v === "string" ? v.trim() : "";
     if (required && !s) fail(`${label}을(를) 입력해 주세요.`);
     if (s.length > max) fail(`${label}이(가) 너무 깁니다.`);
+    // 이름처럼 짧은 칸은 태그로 읽힐 수 있는 꺾쇠를 받지 않는다 (요청사항 같은 긴 글은 화면에서 글자 그대로 표시한다)
+    if (max <= 60 && /[<>]/.test(s)) fail(`${label}에 < > 기호는 쓸 수 없습니다.`);
     return s;
 }
 

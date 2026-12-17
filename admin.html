@@ -1339,6 +1339,13 @@
         // 브라우저 기본 알림 창(alert) 대신 화면 아래에 잠깐 떴다 사라지는 알림을 쓴다. 이 페이지의 alert(...) 는 모두 여기로 온다.
         //  - 확인/취소를 물어야 하는 confirm·prompt 는 답을 기다려야 해서 그대로 둔다
         //  - opts.sticky: 닫기를 누를 때까지 유지, opts.copy: { label, text } 복사 버튼
+        // 고객이 입력한 글자를 화면에 넣을 때 쓰는 공통 함수 (태그로 읽히지 않게 바꾼다)
+        function escH(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c])); }
+        // onclick="함수('값')" 안에 넣을 값: 따옴표·역슬래시·줄바꿈을 지운 뒤 escH
+        function jsArg(v) { return escH(String(v == null ? '' : v).replace(/[\\'"`\r\n]/g, '')); }
+        // 사진 주소: http(s) 주소만 쓴다
+        function safeUrl(v) { v = String(v == null ? '' : v); return /^https?:\/\//i.test(v) ? escH(v) : ''; }
+
         function adminToast(msg, opts) {
             opts = opts || {};
             const text = String(msg == null ? '' : msg);
@@ -2711,18 +2718,18 @@
                         actionHtml = '<span style="font-size:0.75rem; color:#ef4444; opacity:0.6;">변경 불가</span>';
                     } else if (m.role === 'general_admin') {
                         if (myRole === 'super_admin') {
-                            actionHtml = `<button onclick="changeUserRole('${m.id}', 'user', '${m.name}')" style="padding:4px 8px; font-size:0.75rem; background:transparent; border:1px solid #ef4444; color:#ef4444; border-radius:6px; cursor:pointer;" onmouseover="this.style.background='rgba(239,68,68,0.1)'" onmouseout="this.style.background='transparent'">권한 해제</button>`;
+                            actionHtml = `<button onclick="changeUserRole('${m.id}', 'user', '${jsArg(m.name)}')" style="padding:4px 8px; font-size:0.75rem; background:transparent; border:1px solid #ef4444; color:#ef4444; border-radius:6px; cursor:pointer;" onmouseover="this.style.background='rgba(239,68,68,0.1)'" onmouseout="this.style.background='transparent'">권한 해제</button>`;
                         } else {
                             actionHtml = '<span style="font-size:0.75rem; color:var(--text-secondary);">해제 권한 없음</span>';
                         }
                     } else if (m.role === 'party_manager') {
                         actionHtml = myRole === 'super_admin'
-                            ? `<button onclick="changeUserRole('${m.id}', 'user', '${m.name}')" style="padding:4px 8px; font-size:0.75rem; background:transparent; border:1px solid #ef4444; color:#ef4444; border-radius:6px; cursor:pointer;" onmouseover="this.style.background='rgba(239,68,68,0.1)'" onmouseout="this.style.background='transparent'">권한 해제</button>`
+                            ? `<button onclick="changeUserRole('${m.id}', 'user', '${jsArg(m.name)}')" style="padding:4px 8px; font-size:0.75rem; background:transparent; border:1px solid #ef4444; color:#ef4444; border-radius:6px; cursor:pointer;" onmouseover="this.style.background='rgba(239,68,68,0.1)'" onmouseout="this.style.background='transparent'">권한 해제</button>`
                             : '<span style="font-size:0.75rem; color:var(--text-secondary);">해제 권한 없음</span>';
                     } else { // 일반 유저
                         actionHtml = `<div style="display:flex; gap:6px; flex-wrap:wrap;">
-                            <button onclick="changeUserRole('${m.id}', 'general_admin', '${m.name}')" style="padding:4px 8px; font-size:0.75rem; background:transparent; border:1px solid var(--accent-gold); color:var(--accent-gold); border-radius:6px; cursor:pointer; white-space:nowrap;" onmouseover="this.style.background='rgba(212,175,55,0.1)'" onmouseout="this.style.background='transparent'">관리자 승격</button>
-                            <button onclick="changeUserRole('${m.id}', 'party_manager', '${m.name}')" style="padding:4px 8px; font-size:0.75rem; background:transparent; border:1px solid #c084fc; color:#c084fc; border-radius:6px; cursor:pointer; white-space:nowrap;" onmouseover="this.style.background='rgba(192,132,252,0.12)'" onmouseout="this.style.background='transparent'">파티 운영자 지정</button></div>`;
+                            <button onclick="changeUserRole('${m.id}', 'general_admin', '${jsArg(m.name)}')" style="padding:4px 8px; font-size:0.75rem; background:transparent; border:1px solid var(--accent-gold); color:var(--accent-gold); border-radius:6px; cursor:pointer; white-space:nowrap;" onmouseover="this.style.background='rgba(212,175,55,0.1)'" onmouseout="this.style.background='transparent'">관리자 승격</button>
+                            <button onclick="changeUserRole('${m.id}', 'party_manager', '${jsArg(m.name)}')" style="padding:4px 8px; font-size:0.75rem; background:transparent; border:1px solid #c084fc; color:#c084fc; border-radius:6px; cursor:pointer; white-space:nowrap;" onmouseover="this.style.background='rgba(192,132,252,0.12)'" onmouseout="this.style.background='transparent'">파티 운영자 지정</button></div>`;
                     }
                 } else {
                     actionHtml = '-';
@@ -2732,16 +2739,16 @@
                 row.innerHTML = `
                     <td style="color:var(--text-secondary);">${idx++}</td>
                     <td>
-                        ${m.profileImage
-                            ? `<img src="${m.profileImage}" style="width:34px;height:34px;border-radius:50%;object-fit:cover;border:2px solid #FEE500;" onerror="this.style.display='none'">`
-                            : `<div style="width:34px;height:34px;border-radius:50%;background:rgba(212,175,55,0.2);display:inline-flex;align-items:center;justify-content:center;color:var(--accent-gold);font-weight:700;font-size:1rem;">${(m.name||'?')[0]}</div>`
+                        ${safeUrl(m.profileImage)
+                            ? `<img src="${safeUrl(m.profileImage)}" style="width:34px;height:34px;border-radius:50%;object-fit:cover;border:2px solid #FEE500;" onerror="this.style.display='none'">`
+                            : `<div style="width:34px;height:34px;border-radius:50%;background:rgba(212,175,55,0.2);display:inline-flex;align-items:center;justify-content:center;color:var(--accent-gold);font-weight:700;font-size:1rem;">${escH((m.name||'?')[0])}</div>`
                         }
                     </td>
                     <td style="font-weight:600;">
-                        ${m.name || '-'}
+                        ${escH(m.name || '-')}
                         ${isNew ? '<span style="margin-left:6px;font-size:0.7rem;background:rgba(34,197,94,0.15);color:#22c55e;padding:2px 7px;border-radius:10px;font-weight:500;">NEW</span>' : ''}
                     </td>
-                    <td style="color:var(--text-secondary);font-size:0.88rem; white-space:nowrap;">${m.birthday || '생일 미등록'}</td>
+                    <td style="color:var(--text-secondary);font-size:0.88rem; white-space:nowrap;">${escH(m.birthday || '생일 미등록')}</td>
                     <td style="white-space:nowrap;">
                             <div style="display:flex; align-items:center; gap:8px;">
                                 <span style="display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:20px;background:#FEE500;color:#3C1E1E;font-size:0.75rem;font-weight:700;">
@@ -2749,7 +2756,7 @@
                                     카카오 연동
                                 </span>
                                 ${(window.currentAdminRole === 'super_admin' || window.currentAdminRole === 'general_admin') 
-                                    ? `<button onclick="openCouponIssueModal('${m.id}', '${m.name || '본인'}')" title="쿠폰 발송" style="background:rgba(212,175,55,0.15); border:1px solid rgba(212,175,55,0.3); color:var(--accent-gold); width:28px; height:28px; border-radius:6px; cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:0.9rem; transition:0.2s;" onmouseover="this.style.background='var(--accent-gold)'; this.style.color='#000';"><i class="fa-solid fa-ticket"></i></button>` 
+                                    ? `<button onclick="openCouponIssueModal('${m.id}', '${jsArg(m.name || '본인')}')" title="쿠폰 발송" style="background:rgba(212,175,55,0.15); border:1px solid rgba(212,175,55,0.3); color:var(--accent-gold); width:28px; height:28px; border-radius:6px; cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:0.9rem; transition:0.2s;" onmouseover="this.style.background='var(--accent-gold)'; this.style.color='#000';"><i class="fa-solid fa-ticket"></i></button>` 
                                     : ''
                                 }
                             </div>
@@ -2807,7 +2814,7 @@
                 updatedAt: firebase.firestore.Timestamp.now()
             }).then(() => {
                 const toast = document.createElement('div');
-                toast.innerHTML = `<i class="fa-solid fa-check-circle" style="color:#4ade80;"></i> '${name}' 님의 권한이 변경되었습니다.`;
+                toast.innerHTML = `<i class="fa-solid fa-check-circle" style="color:#4ade80;"></i> '${escH(name)}' 님의 권한이 변경되었습니다.`;
                 toast.style.cssText = 'position:fixed; bottom:30px; left:50%; transform:translateX(-50%); background:#1a1a1a; padding:15px 25px; border-radius:10px; border:1px solid #333; z-index:9999; box-shadow:0 10px 30px rgba(0,0,0,0.5); font-size:0.95rem;';
                 document.body.appendChild(toast);
                 setTimeout(() => toast.remove(), 3000);
@@ -3601,7 +3608,7 @@
                                 const row = document.createElement('tr');
                                 row.innerHTML = `
                                     <td style="font-size:0.82rem;color:var(--text-secondary);">${(r.merchantUid||'-').slice(-8)}</td>
-                                    <td style="font-weight:600;">${r.guestName||'-'}</td>
+                                    <td style="font-weight:600;">${escH(r.guestName||'-')}</td>
                                     <td style="font-size:0.88rem; white-space:nowrap;">${r.packageName||'-'}</td>
                                     <td style="font-size:0.85rem; white-space:nowrap;">${(r.date||'-').replace(/20(\d{2})년\s*(\d{1,2})월\s*(\d{1,2})일/g, '$1.$2.$3')}</td>
                                     <td style="color:var(--accent-gold);font-weight:600;white-space:nowrap;">${r.totalAmount ? r.totalAmount.toLocaleString()+'원' : '-'}</td>
@@ -3657,11 +3664,11 @@
                             ? `<span style="display:inline-block; padding:4px 10px; border-radius:6px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1); font-size:0.75rem; color:var(--text-secondary); white-space:nowrap;">${status === 'completed' ? '이용완료 처리됨' : '취소 처리됨'}</span>`
                               + (status === 'completed' && r.pointsEarned > 0
                                   ? `<div style="margin-top:6px;font-size:0.72rem;color:var(--accent-gold);">+${r.pointsEarned.toLocaleString()}P 적립${r.pointsClawed ? ` (-${r.pointsClawed.toLocaleString()}P 회수)` : ''}</div>
-                                     <button onclick="clawbackPoints('${docId}','${(r.guestName || '').replace(/'/g, '')}')" style="margin-top:4px;padding:3px 8px;font-size:0.7rem;border:1px solid #f59e0b;background:transparent;color:#f59e0b;border-radius:6px;cursor:pointer;">포인트 회수</button>`
+                                     <button onclick="clawbackPoints('${docId}','${jsArg(r.guestName)}')" style="margin-top:4px;padding:3px 8px;font-size:0.7rem;border:1px solid #f59e0b;background:transparent;color:#f59e0b;border-radius:6px;cursor:pointer;">포인트 회수</button>`
                                   : '')
                             : (isPendingApproval ? `<div style="display:flex;gap:6px;flex-wrap:wrap;">
                                 <button onclick="approveReservation('${docId}', ${r.optCleaning ? 'true' : 'false'})" style="padding:4px 9px;font-size:0.75rem;border:1px solid #22c55e;background:rgba(34,197,94,0.15);color:#22c55e;border-radius:6px;cursor:pointer;">승인</button>
-                                <button onclick="rejectReservation('${docId}','${(r.guestName || '').replace(/'/g, '')}')" style="padding:4px 9px;font-size:0.75rem;border:1px solid #ef4444;background:rgba(239,68,68,0.1);color:#ef4444;border-radius:6px;cursor:pointer;">거절·환불</button>
+                                <button onclick="rejectReservation('${docId}','${jsArg(r.guestName)}')" style="padding:4px 9px;font-size:0.75rem;border:1px solid #ef4444;background:rgba(239,68,68,0.1);color:#ef4444;border-radius:6px;cursor:pointer;">거절·환불</button>
                               </div>` : `<div style="display:flex;gap:6px;flex-wrap:wrap;">
                                 <button onclick="updateReservationStatus('${docId}','completed')" style="padding:4px 9px;font-size:0.75rem;border:1px solid #22c55e;background:rgba(34,197,94,0.1);color:#22c55e;border-radius:6px;cursor:pointer;transition:0.2s;" onmouseover="this.style.background='#22c55e';this.style.color='#fff';" onmouseout="this.style.background='rgba(34,197,94,0.1)';this.style.color='#22c55e';">이용완료</button>
                                 <button onclick="updateReservationStatus('${docId}','cancelled')" style="padding:4px 9px;font-size:0.75rem;border:1px solid #ef4444;background:rgba(239,68,68,0.1);color:#ef4444;border-radius:6px;cursor:pointer;transition:0.2s;" onmouseover="this.style.background='#ef4444';this.style.color='#fff';" onmouseout="this.style.background='rgba(239,68,68,0.1)';this.style.color='#ef4444';">예약취소</button>
@@ -3675,10 +3682,10 @@
                             <td class="rc-num" style="color:var(--text-secondary);font-size:0.85rem;">${idx++}</td>
                             <td class="rc-status"><span class="status-badge ${s.cls}" style="font-size:0.8rem;white-space:nowrap;">${s.label}</span>${(r.partialRefund && r.refundAmount > 0 && status !== 'cancelled') ? `<div style="margin-top:5px;font-size:0.74rem;font-weight:600;color:#f59e0b;white-space:nowrap;">부분 환불 ${r.refundAmount.toLocaleString()}원</div>` : ''}</td>
                             <td class="rc-name" style="font-weight:600;">
-                                ${r.guestName||'-'}
-                                ${r.companyName ? `<span style="display:block;font-size:0.75rem;color:var(--accent-gold);font-weight:500;">${r.companyName}</span>` : ''}
+                                ${escH(r.guestName||'-')}
+                                ${r.companyName ? `<span style="display:block;font-size:0.75rem;color:var(--accent-gold);font-weight:500;">${escH(r.companyName)}</span>` : ''}
                             </td>
-                            <td class="rc-phone" style="white-space:nowrap;"><span class="res-phone" data-phone="${String(r.phone||'').replace(/[^0-9]/g,'')}" title="누르면 문자 보내기" style="font-size:0.85rem;color:var(--text-secondary);font-weight:400;">${r.phone||''}</span></td>
+                            <td class="rc-phone" style="white-space:nowrap;"><span class="res-phone" data-phone="${String(r.phone||'').replace(/[^0-9]/g,'')}" title="누르면 문자 보내기" style="font-size:0.85rem;color:var(--text-secondary);font-weight:400;">${escH(r.phone||'')}</span></td>
                             <td class="rc-no" style="font-size:0.75rem;color:var(--text-secondary);font-family:monospace;letter-spacing:-0.3px;">
                                 ${(r.merchantUid||'-').replace('MNRY-','')}
                                 ${isNew ? '<br><span style="font-size:0.65rem;background:rgba(212,175,55,0.15);color:var(--accent-gold);padding:1px 6px;border-radius:8px;font-weight:600;">NEW</span>' : ''}
@@ -3699,7 +3706,7 @@
                         if (status === 'cancelled') detail.style.opacity = '0.55';
                         if (status === 'completed') detail.style.background = 'rgba(34,197,94,0.04)';
                         const lab = t => `<b style="color:var(--accent-gold);margin-right:4px;">${t}</b>`;
-                        const esc = v => String(v).replace(/</g,'&lt;');
+                        const esc = escH;
                         detail.innerHTML = `
                             <td class="rc-num"></td>
                             <td class="rc-more" colspan="10" style="padding-top:0;font-size:0.84rem;color:var(--text-secondary);line-height:1.7;">
@@ -3710,8 +3717,8 @@
                                     : r.depositRefunded
                                     ? `${depositLine(docId, r)}<div style="font-size:0.78rem;color:#4ade80;"><i class="fa-solid fa-circle-check"></i> 보증금 환급 완료${r.depositRefundedAt && r.depositRefundedAt.toDate ? ' (' + r.depositRefundedAt.toDate().toLocaleDateString('ko-KR') + ')' : ''}</div>`
                                     : `${depositLine(docId, r)}<div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;">
-                                         <button onclick="showRefundAccount('${docId}','${(r.guestName || '').replace(/'/g, '')}')" style="padding:3px 8px;font-size:0.72rem;border:1px solid var(--border-color);background:transparent;color:var(--text-secondary);border-radius:6px;cursor:pointer;">환급 계좌 보기</button>
-                                         <button onclick="markDepositRefunded('${docId}','${(r.guestName || '').replace(/'/g, '')}')" style="padding:3px 8px;font-size:0.72rem;border:1px solid #4ade80;background:transparent;color:#4ade80;border-radius:6px;cursor:pointer;">환급 완료 (계좌 삭제)</button>
+                                         <button onclick="showRefundAccount('${docId}','${jsArg(r.guestName)}')" style="padding:3px 8px;font-size:0.72rem;border:1px solid var(--border-color);background:transparent;color:var(--text-secondary);border-radius:6px;cursor:pointer;">환급 계좌 보기</button>
+                                         <button onclick="markDepositRefunded('${docId}','${jsArg(r.guestName)}')" style="padding:3px 8px;font-size:0.72rem;border:1px solid #4ade80;background:transparent;color:#4ade80;border-radius:6px;cursor:pointer;">환급 완료 (계좌 삭제)</button>
                                        </div>`}
                             </td>
                         `;
@@ -4178,8 +4185,8 @@
                                         <span class="time">${sch.timeStr}</span>
                                     </div>
                                     <div class="schedule-info">
-                                        <h5 style="color:${sch.isEvent ? '#fbcfe8' : '#fff'}">${sch.title}</h5>
-                                        <p>${sch.desc}</p>
+                                        <h5 style="color:${sch.isEvent ? '#fbcfe8' : '#fff'}">${escH(sch.title)}</h5>
+                                        <p>${escH(sch.desc)}</p>
                                     </div>
                                 </div>
                             `;
@@ -4361,7 +4368,7 @@
 
         function openCouponIssueModal(uid, name) {
             currentCouponTargetUid = uid;
-            document.getElementById('coupon-target-info').innerHTML = `대상 회원: <strong>${name}</strong>`;
+            document.getElementById('coupon-target-info').innerHTML = `대상 회원: <strong>${escH(name)}</strong>`;
             // 모달 열 때 기본값으로 초기화
             setDiscountType('percent');
             document.getElementById('coupon-discount-value').value = 10;

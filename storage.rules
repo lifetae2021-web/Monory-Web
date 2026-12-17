@@ -4,7 +4,8 @@ service firebase.storage {
 
     // 관리자: 이메일 로그인 관리자이거나, 카카오 로그인 때 서버가 admin 표식을 붙인 계정(members.role 이 관리자 권한)
     function isAdmin() {
-      return request.auth != null && (request.auth.token.email != null || request.auth.token.admin == true);
+      // 이메일 로그인 관리자는 정해 둔 계정(uid)만 인정한다 (firestore.rules 의 isFirebaseAuthAdmin 과 같은 목록)
+      return request.auth != null && (request.auth.uid in ['VeqeOzTdN8ZpARSuFLfi9yIihJI2'] || request.auth.token.admin == true);
     }
 
     // 파티 운영자: 로그인 때 서버가 partyStaff 표식을 붙인 계정 (members.role 이 party_manager)

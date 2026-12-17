@@ -436,6 +436,8 @@
                     }
 
                     container.innerHTML = '';
+                    // 고객이 쓴 제목·이름이 태그로 읽히지 않게 바꾼다
+                    const escH = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
                     docsToRender.forEach(doc => {
                         const data = doc.data();
                         const dateStr = data.createdAt ? data.createdAt.toDate().toLocaleDateString() : '';
@@ -443,7 +445,7 @@
                         const isNew = data.createdAt && (Date.now() - data.createdAt.toMillis() < 7 * 86400000);
                         const badge = (isNotice ? `<span class="badge-notice">공지</span> ` : '') + (isNew ? `<span class="badge-new">NEW</span> ` : '');
                         const lockIcon = collectionName === 'inquiries' ? `<i class="fa-solid fa-lock" style="font-size:0.8rem; margin-right:6px; color:var(--accent-gold);"></i> ` : '';
-                        const authorDisplay = collectionName === 'inquiries' ? '익명' : data.authorName;
+                        const authorDisplay = collectionName === 'inquiries' ? '익명' : escH(data.authorName);
                         
                         const div = document.createElement('div');
                         div.className = 'post-card' + (isNotice ? '' : ' is-inquiry');
@@ -461,7 +463,7 @@
 
                         div.innerHTML = `
                             <div class="post-header" onclick="handlePostClick('${doc.id}', '${collectionName}')">
-                                <div class="post-title">${badge}${lockIcon}${data.title}</div>
+                                <div class="post-title">${badge}${lockIcon}${escH(data.title)}</div>
                                 <div class="post-meta">
                                     <span><i class="fa-solid fa-user" style="font-size:0.8rem; margin-right:4px;"></i>${authorDisplay}</span>
                                     <span>${dateStr}</span>
@@ -529,7 +531,8 @@
                 const db = firebase.firestore();
                 const doc = await db.collection(collectionName).doc(postId).get();
                 if (doc.exists) {
-                    contentDiv.innerHTML = doc.data().content;
+                    // 본문은 글자 그대로 넣는다 (태그로 읽히지 않게). 줄바꿈은 .post-content 의 pre-wrap 으로 보인다
+                    contentDiv.textContent = doc.data().content || '';
                     postCard.classList.add('open');
                     // 트리거 버튼 추가 제어
                     postCard.dispatchEvent(new CustomEvent('contentLoaded'));
