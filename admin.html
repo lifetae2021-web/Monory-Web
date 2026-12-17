@@ -132,7 +132,11 @@
             <div class="stats-grid">
                 <div class="stat-card">
                     <div class="stat-header">
-                        <span>이번 달 매출</span>
+                        <span style="display:inline-flex; align-items:center; gap:6px;">
+                            <button type="button" id="dash-rev-prev" onclick="dashRevMove(-1)" aria-label="이전 달" style="background:none; border:1px solid rgba(255,255,255,0.15); color:inherit; border-radius:8px; width:28px; height:28px; cursor:pointer;"><i class="fa-solid fa-chevron-left"></i></button>
+                            <span id="dash-rev-title">이번 달 매출</span>
+                            <button type="button" id="dash-rev-next" onclick="dashRevMove(1)" aria-label="다음 달" style="background:none; border:1px solid rgba(255,255,255,0.15); color:inherit; border-radius:8px; width:28px; height:28px; cursor:pointer;"><i class="fa-solid fa-chevron-right"></i></button>
+                        </span>
                         <div class="stat-icon"><i class="fa-solid fa-won-sign"></i></div>
                     </div>
                     <div class="stat-value" id="dash-revenue"><i class="fa-solid fa-circle-notch fa-spin" style="font-size:1.2rem;opacity:0.5;"></i></div>
@@ -4057,6 +4061,46 @@
         // ────────────────────────────────────────────────────────────
         // 대시보드 실시간 통계 연동 (마스터 데이터 Fetch)
         // ────────────────────────────────────────────────────────────
+        // 대시보드 매출 카드: 화살표로 달을 옮겨 본다. 매출은 결제한 달 기준(결제완료·이용완료만 합산).
+        let dashRevByYm = {};   // { '2026-12': 350000, ... }
+        let dashRevOffset = 0;  // 0 = 이번 달, -1 = 지난달
+        function dashRevYm(offset) {
+            const n = new Date();
+            const d = new Date(n.getFullYear(), n.getMonth() + offset, 1);
+            return { key: d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'), y: d.getFullYear(), m: d.getMonth() + 1 };
+        }
+        function dashRevMove(step) {
+            if (dashRevOffset + step > 0) return; // 결제한 달 기준이라 다음 달 매출은 아직 없다
+            dashRevOffset += step;
+            dashRevRender();
+        }
+        function dashRevRender() {
+            const won = (num) => '₩ ' + num.toLocaleString();
+            const cur = dashRevYm(dashRevOffset), prev = dashRevYm(dashRevOffset - 1);
+            const a = dashRevByYm[cur.key] || 0, b = dashRevByYm[prev.key] || 0;
+            document.getElementById('dash-rev-title').textContent =
+                dashRevOffset === 0 ? '이번 달 매출' : (cur.y + '년 ' + cur.m + '월 매출');
+            const nextBtn = document.getElementById('dash-rev-next');
+            nextBtn.disabled = dashRevOffset >= 0;
+            nextBtn.style.opacity = dashRevOffset >= 0 ? '0.3' : '1';
+            nextBtn.style.cursor = dashRevOffset >= 0 ? 'default' : 'pointer';
+            document.getElementById('dash-revenue').innerHTML = won(a);
+            const el = document.getElementById('dash-revenue-trend');
+            const sub = `<br><span style="font-size:0.82rem; opacity:0.8; margin-top:4px; display:inline-block;">(${prev.m}월 매출: ${won(b)})</span>`;
+            if (a === 0 && b === 0) {
+                el.className = 'stat-trend';
+                el.innerHTML = '매출 없음' + sub;
+            } else if (b === 0) {
+                el.className = 'stat-trend trend-up';
+                el.innerHTML = `<i class="fa-solid fa-arrow-trend-up"></i> 전월 매출 없음` + sub;
+            } else {
+                const diff = ((a - b) / b * 100).toFixed(1);
+                const up = a >= b;
+                el.className = 'stat-trend ' + (up ? 'trend-up' : 'trend-down');
+                el.innerHTML = `<i class="fa-solid fa-arrow-trend-${up ? 'up' : 'down'}"></i> ${up ? '+' : ''}${diff}% (전월 대비)` + sub;
+            }
+        }
+
         function loadDashboardStats() {
             if (typeof firebase === 'undefined') return;
             const db = firebase.firestore();
@@ -4073,6 +4117,7 @@
             db.collection('reservations').get().then(snapshot => {
                 let thisMonthRevenue = 0;
                 let lastMonthRevenue = 0;
+                const revByYm = {};
                 let recent7Reservations = 0;
                 let prev7Reservations = 0;
                 let thisMonthReservations = 0;
@@ -4087,6 +4132,10 @@
                     
                     // 매출 (status가 paid, completed인 경우만)
                     if (data.status === 'paid' || data.status === 'completed') {
+                        if (createdAt) {
+                            const ym = createdAt.getFullYear() + '-' + String(createdAt.getMonth() + 1).padStart(2, '0');
+                            revByYm[ym] = (revByYm[ym] || 0) + (data.totalAmount || 0);
+                        }
                         if (createdAt && createdAt >= firstDayOfMonth) {
                             thisMonthRevenue += (data.totalAmount || 0);
                             thisMonthReservations++;
@@ -4117,16 +4166,8 @@
                 });
 
                 // 매출 DOM 업데이트
-                document.getElementById('dash-revenue').innerHTML = formatCurrency(thisMonthRevenue);
-                const revDiff = lastMonthRevenue === 0 ? 100 : ((thisMonthRevenue - lastMonthRevenue) / lastMonthRevenue * 100).toFixed(1);
-                const revEl = document.getElementById('dash-revenue-trend');
-                if(thisMonthRevenue >= lastMonthRevenue) {
-                    revEl.className = 'stat-trend trend-up';
-                    revEl.innerHTML = `<i class="fa-solid fa-arrow-trend-up"></i> +${revDiff}% (전월 대비)<br><span style="font-size:0.82rem; opacity:0.8; margin-top:4px; display:inline-block;">(전달 매출: ${formatCurrency(lastMonthRevenue)})</span>`;
-                } else {
-                    revEl.className = 'stat-trend trend-down';
-                    revEl.innerHTML = `<i class="fa-solid fa-arrow-trend-down"></i> ${revDiff}% (전월 대비)<br><span style="font-size:0.82rem; opacity:0.8; margin-top:4px; display:inline-block;">(전달 매출: ${formatCurrency(lastMonthRevenue)})</span>`;
-                }
+                dashRevByYm = revByYm;
+                dashRevRender();
 
                 // 신규 예약 DOM 업데이트
                 document.getElementById('dash-new-res').innerHTML = `${recent7Reservations} 건`;
