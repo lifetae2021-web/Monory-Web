@@ -89,22 +89,16 @@ function summaryLines(r) {
 }
 
 // ── 청소 보증금 ─────────────────────────────────────────────
-// 인원에 따라 받는다(청소 대행 요금과 같은 구간). 청소 대행을 결제한 예약은 보증금을 받지 않는다.
-const DEPOSIT_TIERS = [{ upTo: 10, amount: 50000 }, { upTo: Infinity, amount: 100000 }];
+// 인원에 따라 받는다: 10인 미만 5만원, 10~19인 10만원, 20인 이상 15만원 (2026-12-16 변경. 청소 대행 요금 구간과는 다르다).
+// 청소 대행을 결제한 예약은 보증금을 받지 않는다. 이미 승인된 예약은 승인 때 적어 둔 금액(depositAmount)을 그대로 쓴다.
+const DEPOSIT_TIERS = [{ upTo: 9, amount: 50000 }, { upTo: 19, amount: 100000 }, { upTo: Infinity, amount: 150000 }];
 const DEPOSIT_PAY_WINDOW_MS = 24 * 60 * 60 * 1000;   // 승인 후 입금 기한
-const DEPOSIT_TIER_NOTE = "10인 이하 5만원 · 11인 이상 10만원";
+const DEPOSIT_TIER_NOTE = "10인 미만 5만원 · 10인 이상 10만원 · 20인 이상 15만원";
 
 function depositAmount(r) {
     if (!r || r.optCleaning) return 0;
     const g = Number(r.guestCount) || 1;
     return DEPOSIT_TIERS.find((t) => g <= t.upTo).amount;
-}
-
-// 한국 시간 기준 "12월 16일(수) 15:30"
-function fmtDeadline(ms) {
-    const d = new Date(ms + 9 * 60 * 60 * 1000);
-    const p2 = (n) => String(n).padStart(2, "0");
-    return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일(${"일월화수목금토"[d.getUTCDay()]}) ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}`;
 }
 
 const toMs = (t) => (t && typeof t.toMillis === "function" ? t.toMillis() : (Number(t) || 0));
@@ -132,18 +126,18 @@ function approvedText(r, account) {
     }
 
     const amount = Number(r.depositAmount) || depositAmount(r);
-    const dueMs = toMs(r.depositDueAt) || (toMs(r.approvedAt) || Date.now()) + DEPOSIT_PAY_WINDOW_MS;
     const acc = account && account.bank && account.account
         ? `${account.bank} ${account.account}${account.holder ? ` (예금주 ${account.holder})` : ""}`
         : `아래 번호로 문의해 주세요`;
     return [
         ...head,
         "",
-        "아래 계좌로 청소 보증금을 입금해 주세요.",
+        "아래 계좌로 청소 보증금을 지금 바로 입금해 주세요.",
+        "입금이 확인되어야 예약이 최종 확정됩니다.",
         `■ 청소 보증금: ${won(amount)}${r.guestCount ? ` (${r.guestCount}명 기준)` : ""}`,
         `  ${DEPOSIT_TIER_NOTE}`,
         `■ 입금 계좌: ${acc}`,
-        `■ 입금 기한: ${fmtDeadline(dueMs)}까지 (승인 후 24시간 이내)`,
+        "■ 입금 기한: 이 문자를 받으신 즉시",
         "※ 예약자 성함으로 입금해 주세요.",
         "",
         "보증금은 이용 후 공간 상태를 확인한 뒤, 예약 때 입력하신 계좌로 전액 환급해 드립니다.",

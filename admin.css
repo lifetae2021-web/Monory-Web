@@ -423,25 +423,13 @@ tr:last-child td {
     font-size: 0.82rem;
 }
 
-/* 줄바꿼 방지: 결제금액, 예약번호, 날짜, 상태, 인원 */
-#reservations-table td:nth-child(7),   /* 결제금액 */
-#reservations-table td:nth-child(5),   /* 예약 일자 */
-#reservations-table td:nth-child(6),   /* 인원 */
-#reservations-table td:nth-child(10), /* 상태 */
+/* 줄바꿈 방지: 결제금액, 이용일, 인원, 상태 (열 순서가 바뀌어도 되게 칸 이름으로 잡는다) */
+#reservations-table td.rc-amt,
+#reservations-table td.rc-date,
+#reservations-table td.rc-cnt,
+#reservations-table td.rc-status,
 #reservations-table th { white-space: nowrap; }
-
-/* 결제금액 단독 줄바꿼 완전차단 */
-#reservations-table td:nth-child(7) {
-    white-space: nowrap;
-    min-width: 85px;
-    font-variant-numeric: tabular-nums;
-}
-
-/* 요청사항: max-width 제한 + word-break */
-#reservations-table td:nth-child(9) {
-    max-width: 160px;
-    word-break: break-all;
-}
+#reservations-table td.rc-amt { min-width: 85px; font-variant-numeric: tabular-nums; }
 
 /* 회원 명단 테이블 */
 #members-table th,
@@ -735,80 +723,85 @@ tr:hover td {
     /* 카드 형태에서는 마우스/터치 시 회색 강조 없음 */
     #reservations-table tr:hover td, #members-table tr:hover td { background: transparent; }
 
-    /* 예약 카드: 머리줄(예약번호·상태) → 예약자 → 2열 정보 → 관리 버튼 → 요청사항 */
+    /* 예약 카드 (네이버 스마트플레이스 휴대폰 화면처럼): 상태 + 이름 머리줄 → "항목 이름 | 값" 줄 → 관리 버튼 → 요청사항 */
     #reservations-table, #reservations-table tbody { display: block; width: 100%; }
     #reservations-table thead { display: none; }
     #reservations-table tr {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-        gap: 14px 16px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px 14px;
         margin-bottom: 14px;
-        padding: 16px;
+        padding: 18px 16px;
         border: 1px solid var(--border-color);
         border-radius: 14px;
         background: var(--bg-panel);
     }
     #reservations-table td {
-        display: flex;
-        flex-direction: column;
-        gap: 4px;
-        padding: 0;
+        display: block;
+        position: relative;
+        order: 5;
+        flex: 0 0 100%;
+        box-sizing: border-box;
+        padding: 0 0 0 6.2em;
         border: none;
         max-width: none !important;
         min-width: 0;
-        text-align: left;
-        font-size: 0.95rem;
+        min-height: 1.45em;
+        text-align: left !important;
+        font-size: 1rem !important;
         line-height: 1.45;
+        white-space: normal !important;
         word-break: keep-all;
         overflow-wrap: anywhere;
     }
     #reservations-table td::before {
+        position: absolute;
+        left: 0;
+        top: 0;
         color: var(--text-secondary);
-        font-size: 0.72rem;
-        font-weight: 600;
-        letter-spacing: 0.3px;
+        font-size: 0.92rem;
+        font-weight: 400;
+        font-family: inherit;
+        letter-spacing: 0;
     }
     #reservations-table td br { display: none; }
-    #reservations-table td[colspan] { display: block; grid-column: 1 / -1; text-align: center; }
-    #reservations-table td[colspan]::before { content: none; }
-    #reservations-table td:nth-child(1) { display: none; }
+    #reservations-table td[colspan] { padding-left: 0; text-align: center !important; }
+    #reservations-table td.rc-num { display: none; }
 
-    /* 머리줄 */
-    #reservations-table td:nth-child(2) { order: 1; flex-direction: row; align-items: center; gap: 8px; font-size: 0.8rem; white-space: nowrap; overflow-wrap: normal; }
-    #reservations-table td:nth-child(2)::before { content: 'No.'; white-space: nowrap; }
-    #reservations-table td:nth-child(2) span { white-space: nowrap; }
-    #reservations-table td:nth-child(8) { order: 2; align-items: flex-end; }
-    #reservations-table td:nth-child(8)::before { content: none; }
-    /* 예약자 */
-    #reservations-table td:nth-child(3) {
-        order: 3; grid-column: 1 / -1;
-        display: block;
-        font-size: 1.15rem; font-weight: 700;
-        padding: 12px 0; border-top: 1px solid var(--border-color); border-bottom: 1px solid var(--border-color);
-    }
-    #reservations-table td:nth-child(3) > span { display: block; margin: 4px 0 0; font-size: 0.9rem; }
-    #reservations-table td:nth-child(3) > span:has(> i) { display: inline-block; margin: 0 0 0 8px; vertical-align: middle; }
-    /* 2열 정보 */
-    #reservations-table td:nth-child(4) { order: 4; }
-    #reservations-table td:nth-child(4)::before { content: '패키지'; }
-    #reservations-table td:nth-child(5) { order: 5; }
-    #reservations-table td:nth-child(5)::before { content: '예약일'; }
-    #reservations-table td:nth-child(6) { order: 6; text-align: left !important; }
-    #reservations-table td:nth-child(6)::before { content: '인원'; }
-    #reservations-table td:nth-child(7) { order: 7; font-size: 1.1rem !important; }
-    #reservations-table td:nth-child(7)::before { content: '결제금액'; }
-    #reservations-table td:nth-child(9) { order: 8; font-size: 0.88rem !important; color: var(--text-secondary); }
-    #reservations-table td:nth-child(9)::before { content: '결제일시'; }
+    /* 머리줄: 상태 + 이름 */
+    #reservations-table td.rc-status { order: 1; flex: 0 0 auto; padding-left: 0; }
+    #reservations-table td.rc-status .status-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 64px; min-height: 64px; padding: 0 8px; border-radius: 50%; box-sizing: border-box; font-size: 0.85rem !important; }
+    #reservations-table td.rc-name { order: 2; flex: 1 1 0; padding-left: 0; font-size: 1.3rem !important; font-weight: 700; }
+    #reservations-table td.rc-name > span { display: block; margin-top: 2px; font-size: 0.9rem; }
+    /* 항목 줄 */
+    #reservations-table td.rc-phone { order: 3; }
+    #reservations-table td.rc-phone::before { content: '전화번호'; }
+    #reservations-table td.rc-phone .res-phone { font-size: 1rem !important; color: inherit !important; }
+    #reservations-table td.rc-no { order: 4; font-family: inherit !important; letter-spacing: 0 !important; color: inherit !important; }
+    #reservations-table td.rc-no::before { content: '예약번호'; }
+    #reservations-table td.rc-no span { margin-left: 6px; }
+    #reservations-table td.rc-pkg { order: 5; color: var(--accent-gold); }
+    #reservations-table td.rc-pkg::before { content: '예약'; }
+    #reservations-table td.rc-pkg span { display: block; font-size: 0.9rem !important; }
+    #reservations-table td.rc-date { order: 6; color: var(--accent-gold); }
+    #reservations-table td.rc-date::before { content: '이용일'; }
+    #reservations-table td.rc-cnt { order: 7; font-weight: 400 !important; }
+    #reservations-table td.rc-cnt::before { content: '인원'; }
+    #reservations-table td.rc-amt { order: 8; }
+    #reservations-table td.rc-amt::before { content: '결제금액'; }
+    #reservations-table td.rc-amt > div { display: inline-block; margin-left: 8px; }
+    #reservations-table td.rc-dt { order: 9; color: var(--text-secondary); }
+    #reservations-table td.rc-dt::before { content: '결제일시'; }
+    #reservations-table td.rc-dt span { margin-left: 6px; }
     /* 관리 버튼: 크게, 한 줄에 나란히 */
-    #reservations-table td:nth-child(10) { order: 10; grid-column: 1 / -1; }
-    #reservations-table td:nth-child(10)::before { content: none; }
-    #reservations-table td:nth-child(10) > div { display: flex; gap: 10px; width: 100%; }
-    #reservations-table td:nth-child(10) button { flex: 1; min-height: 44px; font-size: 0.95rem !important; border-radius: 10px !important; }
+    #reservations-table td.rc-act { order: 10; padding-left: 0; padding-top: 14px; border-top: 1px solid var(--border-color); }
+    #reservations-table td.rc-act > div { display: flex; gap: 10px; width: 100%; }
+    #reservations-table td.rc-act button { flex: 1; min-height: 44px; font-size: 0.95rem !important; border-radius: 10px !important; }
     /* 요청사항·유형 등 부가 정보 줄: 위 예약 카드에 이어 붙인다 */
-    #reservations-table tr:has(+ tr.res-detail) { margin-bottom: 0; border-bottom: none; border-radius: 14px 14px 0 0; }
+    #reservations-table tr:has(+ tr.res-detail) { margin-bottom: 0; border-bottom: none; border-radius: 14px 14px 0 0; padding-bottom: 12px; }
     #reservations-table tr.res-detail { display: block; margin-top: 0; border-top: none; border-radius: 0 0 14px 14px; padding-top: 0; }
-    #reservations-table tr.res-detail td:nth-child(2) { display: block; order: 0; font-size: 0.9rem; white-space: normal; overflow-wrap: anywhere; padding-top: 12px; border-top: 1px solid var(--border-color); }
-    #reservations-table tr.res-detail td:nth-child(2)::before { content: none; }
+    #reservations-table tr.res-detail td.rc-more { display: block; padding-left: 0; text-align: left !important; font-size: 0.9rem !important; padding-top: 12px; border-top: 1px solid var(--border-color); }
 
     /* 인라인으로 2~3열로 잡힌 그리드는 세로로 쌓기 (갤러리 자동 열 맞춤은 유지) */
     [style*="repeat(3, 1fr)"],

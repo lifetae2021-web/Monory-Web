@@ -131,6 +131,17 @@ exports.kakaoLogin = onCall(async (request) => {
         const kakaoId = me.data && me.data.id;
         if (!kakaoId) throw new HttpsError("unauthenticated", "카카오 사용자 정보를 확인할 수 없습니다.");
 
+        // 파이어베이스 로그인 설정에서 "새 계정 가입"을 꺼 두었다(누구나 이메일 계정을 만들지 못하게, 2026-12-17).
+        // 그 상태에서도 처음 오는 카카오 회원이 로그인되도록 계정을 서버가 먼저 만들어 둔다.
+        try {
+            await admin.auth().getUser(String(kakaoId));
+        } catch (e) {
+            if (e.code !== "auth/user-not-found") throw e;
+            await admin.auth().createUser({ uid: String(kakaoId) }).catch((e2) => {
+                if (e2.code !== "auth/uid-already-exists") throw e2;
+            });
+        }
+
         const claims = await buildLoginClaims(String(kakaoId));
         const customToken = await admin.auth().createCustomToken(String(kakaoId), claims);
         return { customToken };

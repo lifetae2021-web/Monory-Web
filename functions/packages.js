@@ -59,7 +59,7 @@
         // 관리자가 직접 정한 날: { 'YYYY-MM-DD': 'weekend' | 'weekday' }. weekend = 주말 요금 적용, weekday = 평일 요금 적용(공휴일·주말이어도)
         specialDays: {},
         // 예약 2단계 환급 계좌 칸 위에 보이는 청소 보증금 안내 (실제 보증금 금액은 서버 코드 functions/sms.js 가 정한다)
-        depositNote: '청소 보증금: 10인 이하 50,000원 / 11인 이상 100,000원 · 예약 승인 후 24시간 내 입금',
+        depositNote: '청소 보증금: 10인 미만 50,000원 / 10인 이상 100,000원 / 20인 이상 150,000원 · 예약 승인 문자를 받으면 바로 입금',
     };
 
     const isInt = (v) => typeof v === 'number' && Number.isInteger(v);
