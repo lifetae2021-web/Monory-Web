@@ -111,6 +111,21 @@ async function buildLoginClaims(uid) {
 }
 exports.buildLoginClaims = buildLoginClaims;
 
+// 카카오 서버 호출: 연결이 늦으면 4초에 끊고 최대 3번 시도한다.
+// (2026-12-17 서버→카카오 연결이 응답 없이 걸려 로그인 연동이 실패한 일이 있었다. 토큰 오류 같은 4xx 응답은 다시 시도하지 않는다.)
+async function kakaoGet(url, headers) {
+    let lastErr;
+    for (let i = 0; i < 3; i++) {
+        try {
+            return await axios.get(url, { headers, timeout: 4000 });
+        } catch (e) {
+            lastErr = e;
+            if (e.response && e.response.status < 500) throw e;
+        }
+    }
+    throw lastErr;
+}
+
 exports.kakaoLogin = onCall(async (request) => {
     const accessToken = request.data && request.data.accessToken;
     if (!accessToken || typeof accessToken !== "string") {
@@ -121,13 +136,13 @@ exports.kakaoLogin = onCall(async (request) => {
 
         const appId = KAKAO_APP_ID.value();
         if (appId) {
-            const info = await axios.get("https://kapi.kakao.com/v1/user/access_token_info", { headers });
+            const info = await kakaoGet("https://kapi.kakao.com/v1/user/access_token_info", headers);
             if (String(info.data.app_id) !== String(appId)) {
                 throw new HttpsError("permission-denied", "허용되지 않은 카카오 앱의 토큰입니다.");
             }
         }
 
-        const me = await axios.get("https://kapi.kakao.com/v2/user/me", { headers });
+        const me = await kakaoGet("https://kapi.kakao.com/v2/user/me", headers);
         const kakaoId = me.data && me.data.id;
         if (!kakaoId) throw new HttpsError("unauthenticated", "카카오 사용자 정보를 확인할 수 없습니다.");
 
