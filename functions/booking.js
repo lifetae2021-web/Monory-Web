@@ -237,6 +237,12 @@ async function createIntent(db, { uid, input, nowMs = Date.now(), memberName = n
             ...(b.pkg ? { pkgStart: b.pkg.start, pkgEnd: b.pkg.end } : {}),
             baseGuests: b.guestRule.base,
             optPartition: b.optPartition, optCleaning: b.optCleaning, optionsAmount: q.optPartition + q.optCleaning,
+            // 요금 내역: 관리자 예약 상세정보·영수증에 그대로 보여 준다. 나중에 요금표를 바꿔도 이 예약의 내역은 그대로 (2026-12-19)
+            price: {
+                base: q.base, extraGuests: Math.max(0, b.guestCount - b.guestRule.base), extraRate: b.guestRule.extra, extra: q.extra,
+                partition: q.optPartition, cleaning: q.optCleaning, couponOff: q.couponOff, reviewOff: q.reviewOff,
+                pointUse: q.pointUse, total: q.total, amount: q.amount,
+            },
         },
         range: b.range, dateParts: b.dateParts,
         createdAt: admin.firestore.Timestamp.fromMillis(nowMs),

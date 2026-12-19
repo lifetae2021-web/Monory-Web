@@ -9,7 +9,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
     <!-- Load FontAwesome for icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="admin.css?v=1.3.152">
+    <link rel="stylesheet" href="admin.css?v=1.3.154">
     <script>
         // 파티 운영자(party_manager)는 파티 관리 화면만 본다. (실제 접근 제한은 Firestore·Storage 규칙과 서버가 한다)
         window.IS_PARTY_MGR = (function () {
@@ -431,10 +431,15 @@
         <div class="content-area" id="section-stats" style="display:none;">
             <!-- 채널별 순수익: 모노리 사이트 · 네이버 · 스페이스클라우드의 수수료 뺀 실제 정산액. 이용한 달 기준 (2026-12-19) -->
             <div class="pl-top">
+                <!-- 기간: ‹ 2026년 12월 › 한 덩어리 (가운데 글자를 누르면 달 목록) + 전체 누적 버튼. 처음에는 이번 달 (2026-12-19) -->
                 <div class="pl-period">
-                    <button type="button" class="pl-nav" id="pl-prev" onclick="plStep(-1)" aria-label="이전 달"><i class="fa-solid fa-chevron-left"></i></button>
-                    <select id="pl-month" onchange="plSetMonth(this.value)" aria-label="기간"><option value="all">전체 누적</option></select>
-                    <button type="button" class="pl-nav" id="pl-next" onclick="plStep(1)" aria-label="다음 달"><i class="fa-solid fa-chevron-right"></i></button>
+                    <div class="pl-switch">
+                        <button type="button" class="pl-nav" id="pl-prev" onclick="plStep(-1)" aria-label="이전 달"><i class="fa-solid fa-chevron-left"></i></button>
+                        <label class="pl-cur"><span id="pl-cur-text">이번 달</span><i class="fa-solid fa-chevron-down" aria-hidden="true"></i>
+                            <select id="pl-month" onchange="plSetMonth(this.value)" aria-label="기간 고르기"><option value="all">전체 누적</option></select></label>
+                        <button type="button" class="pl-nav" id="pl-next" onclick="plStep(1)" aria-label="다음 달"><i class="fa-solid fa-chevron-right"></i></button>
+                    </div>
+                    <button type="button" class="pl-chip" id="pl-all" onclick="plToggleAll()" aria-pressed="false">전체 누적</button>
                 </div>
                 <span class="pl-top-note">수수료 뺀 실제 정산액 · 이용한 달 기준</span>
                 <button type="button" class="pl-btn" onclick="psOpen()"><i class="fa-solid fa-plus"></i> 정산 내역 등록</button>
@@ -3350,11 +3355,13 @@
             });
             firebase.firestore().collection('monory_config').doc('packages').onSnapshot((doc) => {
                 adminPkgConfig = MonoryPackages.sanitize(doc.exists ? doc.data() : null);
+                adminPkgLoaded = true;
+                if (rdId) rdRender(); // 예약 상세정보의 요금 내역이 이 요금표로 계산된다
                 const state = document.getElementById('pkgcfg-state');
                 if (state) state.textContent = doc.exists ? '저장된 설정을 쓰는 중' : '저장된 설정 없음 (기본값을 쓰는 중)';
                 if (!pkgCfgDirty) pkgCfgRender();
                 xbRefreshPkgOptions();
-            }, (err) => console.warn('패키지 설정 로드 실패(기본값 사용):', err));
+            }, (err) => { console.warn('패키지 설정 로드 실패(기본값 사용):', err); adminPkgLoaded = true; if (rdId) rdRender(); });
         }
         document.addEventListener('DOMContentLoaded', () => initPackageConfig());
 
@@ -3363,6 +3370,7 @@
         // 시각 인덱스: 24 이상은 익일 (예: 33 = 익일 9시). 서버 6시간 점검(reconcileBookedSlots)은 external 문서를 지우지 않는다.
         // 패키지 시간은 패키지 설정(monory_config/packages)을 따른다. 설정이 없으면 기본값(package-config.js)을 쓴다.
         let adminPkgConfig = MonoryPackages.sanitize(null);
+        let adminPkgLoaded = false; // 저장된 요금표를 한 번이라도 받았는지 (예약 상세정보 요금 내역이 기다린다)
         // 그 날짜(y, m, d)의 패키지 시간 → [시작, 끝, 이름]. 날짜가 없으면 오늘 기준
         function xbPkg(key, y, m, d) {
             if (y == null) { const n = new Date(); y = n.getFullYear(); m = n.getMonth() + 1; d = n.getDate(); }
@@ -3596,7 +3604,8 @@
         let plFeeRate = null;         // 카드 수수료율 기본값(%)
         let plOv = {};                // { 예약ID: { excluded, feeRate, netAmount } }
         let plFinState = 'loading';   // loading | ok | denied | error
-        let plSel = 'all';            // 'all' | 'YYYY-MM'
+        // 'all' | 'YYYY-MM'. 처음에는 이번 달을 보여 준다 (2026-12-19 사용자 요청: 전체 누적 대신)
+        let plSel = (function () { const n = new Date(); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0'); })();
         let plChF = 'all';            // 상세 내역 채널: all | monory | naver | spacecloud
         let plEdit = null;            // 고치는 중인 사이트 예약 ID
         let plList = [];              // 마지막으로 계산한 달 목록 (최근 달이 먼저)
@@ -3865,6 +3874,13 @@
                 + (o.state === 'now' ? ' (이번 달)' : o.state === 'future' ? ' (예정)' : '') + '</option>').join('');
             if (sel.dataset.opts !== opts) { sel.innerHTML = opts; sel.dataset.opts = opts; }
             sel.value = plSel;
+            // 가운데 글자: '2026년 12월' (+ 이번 달·예정 표시) / '전체 누적'
+            const cur = list.find((o) => o.ym === plSel);
+            const txt = document.getElementById('pl-cur-text');
+            if (txt) txt.innerHTML = plSel === 'all' ? '전체 누적'
+                : escH(plYmLabel(plSel)) + (cur && cur.state !== 'done' ? '<small>' + (cur.state === 'now' ? '이번 달' : '예정') + '</small>' : '');
+            const chip = document.getElementById('pl-all');
+            if (chip) { chip.classList.toggle('on', plSel === 'all'); chip.setAttribute('aria-pressed', plSel === 'all' ? 'true' : 'false'); }
             const yms = list.map((o) => o.ym); // 최근 달이 먼저
             const prev = document.getElementById('pl-prev'), next = document.getElementById('pl-next');
             if (prev) prev.disabled = plSel === 'all' ? !yms.length : yms.indexOf(plSel) >= yms.length - 1;
@@ -3876,6 +3892,8 @@
             renderMonthlyPL();
         }
         function plRowPick(ym) { plSetMonth(plSel === ym ? 'all' : ym); }
+        // [전체 누적] 버튼: 누르면 전체 누적, 다시 누르면 이번 달
+        function plToggleAll() { plSetMonth(plSel === 'all' ? plNowYm() : 'all'); }
         function plStep(k) {
             const yms = plList.map((o) => o.ym).reverse(); // 오래된 달이 먼저
             if (!yms.length) return;
@@ -4805,6 +4823,270 @@
             return rdMembers.get(ku);
         }
 
+        // ── 요금 내역·영수증 (2026-12-19) ───────────────────────────
+        // 예약 상세정보 > 결제정보에 "패키지 + 추가 인원 + 옵션 − 할인 = 결제금액"을 보여 주고, 같은 내역으로 영수증 이미지를 만든다.
+        //  1) 결제 때 서버가 저장한 내역(r.price, functions/booking.js)이 있으면 그대로 쓴다.
+        //  2) 없으면(그 전 예약) 지금 요금표(adminPkgConfig)로 다시 계산해서, 결제금액과 원 단위까지 맞을 때만 나눠 보여 준다.
+        //  3) 안 맞으면(요금표가 바뀐 뒤 등) 확실한 줄(옵션·포인트)만 나누고 나머지는 '이용 요금' 한 줄로 합친다.
+        // 요금 상수는 functions/booking.js 와 같아야 한다.
+        const RD_PARTITION = 20000, RD_REVIEW_OFF = 10000;
+        const rdHourRate = (h, weekend) => (weekend ? 30000 : h >= 18 ? 25000 : 15000);
+        // 시간제 요금 풀이: "15,000원 × 2시간 + 25,000원 × 3시간"
+        function rdHourNote(r) {
+            const s = Number(r.startTime), e = Number(r.endTime);
+            if (!Number.isInteger(s) || !Number.isInteger(e) || e <= s) return '';
+            const cnt = {};
+            for (let h = s; h < e; h++) { const p = rdHourRate(h % 24, r.isWeekend); cnt[p] = (cnt[p] || 0) + 1; }
+            return Object.keys(cnt).map((p) => Number(p).toLocaleString() + '원 × ' + cnt[p] + '시간').join(' + ');
+        }
+        // 반환: null(요금 정보가 없는 예약) | { loading: true } | { lines: [{ label, note, amount }], total, exact }
+        function rdPrice(r) {
+            if (!r || r.totalAmount == null || !isFinite(Number(r.totalAmount))) return null;
+            const hourly = r.reservationMode === 'hourly';
+            const name = MonoryPackages.NAMES[r.packageKey];
+            if (!hourly && !name) return null;
+            const total = Number(r.totalAmount);
+            const opt = Math.max(0, Number(r.optionsAmount) || 0);
+            const c = r.usedCoupon && (Number(r.usedCoupon.discount) > 0 || Number(r.usedCoupon.rate) > 0) ? r.usedCoupon : null;
+            const s = r.price && typeof r.price === 'object' && isFinite(Number(r.price.amount)) ? r.price : null;
+            let base, extraN, extraBase, extraRate;
+            if (s) {
+                base = Number(s.base) || 0;
+                extraN = Number(s.extraGuests) || 0;
+                extraRate = Number(s.extraRate) || 0;
+                extraBase = Number(r.baseGuests) || 0;
+            } else {
+                if (!adminPkgLoaded) return { loading: true };
+                const m = String(r.date || '').match(/(\d{2})\.(\d{2})\.(\d{2})/);
+                if (!m) return null;
+                const y = 2000 + Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+                if (hourly) {
+                    base = 0;
+                    for (let h = Number(r.startTime); h < Number(r.endTime); h++) base += rdHourRate(h % 24, r.isWeekend);
+                } else {
+                    const pk = MonoryPackages.resolve(adminPkgConfig, r.packageKey, y, mo, d);
+                    base = pk ? (r.isWeekend ? pk.weekend : pk.weekday) : NaN;
+                }
+                const g = MonoryPackages.resolveGuests(adminPkgConfig, y, mo, d);
+                extraBase = Number(r.baseGuests) || g.base;
+                extraN = Math.max(0, (Number(r.guestCount) || 0) - extraBase);
+                extraRate = g.extra;
+            }
+            const extra = s ? (Number(s.extra) || 0) : extraN * extraRate;
+            const partition = s ? (Number(s.partition) || 0) : (r.optPartition ? Math.min(RD_PARTITION, opt) : 0);
+            const cleaning = s ? (Number(s.cleaning) || 0) : Math.max(0, opt - partition);
+            const pointUse = s ? (Number(s.pointUse) || 0) : Math.max(0, Number(r.pointUsed) || 0);
+            const sub = base + extra;
+            // 할인은 이용 요금(패키지+추가 인원)까지만 깎는다 (서버 계산과 같음)
+            const couponOff = Math.min(sub, s ? (Number(s.couponOff) || 0)
+                : c ? (Number(c.rate) > 0 ? Math.floor(sub * Number(c.rate) / 100) : Number(c.discount) || 0) : 0);
+            const reviewOff = Math.min(sub - couponOff, s ? (Number(s.reviewOff) || 0) : (r.reviewPromise ? RD_REVIEW_OFF : 0));
+            const exact = isFinite(sub) && sub - couponOff - reviewOff + partition + cleaning - pointUse === total;
+            const lines = [];
+            const add = (label, amount, note) => { if (amount) lines.push({ label, amount, note: note || '' }); };
+            if (exact) {
+                add(hourly ? '시간제 ' + (Number(r.endTime) - Number(r.startTime)) + '시간' : name + ' 패키지', base,
+                    (r.isWeekend ? '주말 요금' : '평일 요금') + (hourly && rdHourNote(r) ? ' · ' + rdHourNote(r) : ''));
+                add('추가 인원 ' + extraN + '명', extra, '기본 ' + extraBase + '명 초과 · 1인 ' + rdWon(extraRate));
+            } else {
+                add('이용 요금', total + pointUse - partition - cleaning, (hourly ? '시간제' : name + ' 패키지') + ' · 추가 인원·할인 포함');
+            }
+            add('파티션', partition);
+            add('청소 대행', cleaning, r.guestCount ? r.guestCount + '명 기준' : '');
+            if (exact) {
+                // 쿠폰 이름 끝의 금액 괄호는 뺀다: '신규 가입 감사 쿠폰 (10,000원) (10,000원 할인)' → '신규 가입 감사 쿠폰'
+                const cName = c ? String(c.name || '').replace(/\s*\((?:[\d,]+원|\d+%)(?:\s*할인)?\)/g, '').trim() : '';
+                const cRate = c && Number(c.rate) > 0 && cName.indexOf(Number(c.rate) + '%') < 0 ? Number(c.rate) + '%' : '';
+                add('쿠폰 할인', -couponOff, cName + (cName && cRate ? ' · ' : '') + cRate);
+                add('리뷰 작성 약속 할인', -reviewOff);
+            }
+            add('포인트 사용', -pointUse, pointUse ? pointUse.toLocaleString() + 'P' : '');
+            return { lines, total, exact };
+        }
+        function rdBillHtml(pr) {
+            const amt = (n) => (n < 0 ? '−' : '') + rdWon(Math.abs(n));
+            return `<div class="rd-bill">${pr.lines.map((l) => `<div class="rd-bill-row${l.amount < 0 ? ' minus' : ''}"><div class="rd-bill-l"><span>${escH(l.label)}</span>${l.note ? `<small>${escH(l.note)}</small>` : ''}</div><b>${amt(l.amount)}</b></div>`).join('')}
+                <div class="rd-bill-row rd-bill-total"><div class="rd-bill-l"><span>결제금액</span></div><b>${rdWon(pr.total)}</b></div></div>`
+                + (pr.exact ? '' : '<p class="rd-note">요금표가 결제 때와 달라져서 패키지·추가 인원·할인은 \'이용 요금\' 한 줄로 합쳐 보여 드려요.</p>');
+        }
+
+        // 영수증 이미지: 캔버스에 직접 그려 PNG 로 만든다 (외부 라이브러리 없음).
+        // iPhone 은 공유 창(→ 이미지 저장·카카오톡 보내기), 그 밖에는 사진 파일로 내려받는다.
+        // 사업자 정보는 index.html 아래쪽 사업자 정보와 같아야 한다.
+        const RCPT_BIZ = ['키링크 모노리 · 대표 태영훈', '사업자등록번호 483-07-03249', '부산시 부산진구 중앙대로 763-1 4층', '고객센터 010-9130-1577'];
+        const RCPT_NOTE = '※ 모노리가 발행한 이용 영수증입니다. 카드 결제 매출전표는 카드사 앱·홈페이지에서 확인할 수 있습니다.';
+        let rcpt = null, rcptKeyBound = false;   // 미리보기 중인 영수증 { url, file, name }
+        const rcptPlain = (h) => String(h == null ? '' : h).replace(/<[^>]*>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+        const rcptIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        // 영수증에 들어갈 글자
+        function rcptSpec(r, pr) {
+            const time = (r.startTime != null && r.endTime != null) ? [r.startTime, r.endTime]
+                       : (r.pkgStart != null && r.pkgEnd != null) ? [r.pkgStart, r.pkgEnd] : null;
+            const hours = r.totalHours || (time ? time[1] - time[0] : 0);
+            const refund = Number(r.refundAmount) || 0;
+            const partial = r.partialRefund && refund > 0 && r.status !== 'cancelled';
+            const product = r.reservationMode === 'hourly' ? '시간제' : (MonoryPackages.NAMES[r.packageKey] || '') + ' 패키지';
+            return {
+                info: [
+                    ['예약자', (r.guestName || '-') + (r.bookingType === 'corporate' && r.companyName ? ' (' + r.companyName + ')' : '')],
+                    ['예약번호', String(r.merchantUid || '-').replace('MNRY-', '')],
+                    ['이용일', rcptPlain(rdDate(r.date)) + (time ? ' ' + rdHour(time[0]) + '~' + rdHour(time[1]) : '')],
+                    ['상품', product + (hours ? ' (' + hours + '시간)' : '')],
+                    ['인원', r.guestCount ? r.guestCount + '명' : '-'],
+                ],
+                lines: pr.lines, total: pr.total,
+                after: partial ? [['부분 환불', -refund], ['실결제', pr.total - refund]] : [],
+                pay: [['결제일시', rdTs(r.createdAt) || '-'], ['결제번호', String(r.impUid || '-')]],
+                issued: rdTs(new Date()).replace(/ 오[전후] .*$/, ''),
+            };
+        }
+        // 글꼴이 다 내려온 뒤에 그려야 글자가 섞이지 않는다 (최대 3초 기다림)
+        async function rcptFonts(spec) {
+            if (!document.fonts || !document.fonts.load) return;
+            const sample = [].concat(...spec.info, ...spec.pay, spec.lines.map((l) => l.label + ' ' + l.note), RCPT_BIZ,
+                [RCPT_NOTE, 'MONORY 영수증 결제 내역 결제금액 발행일 부분 환불 실결제 0123456789원−,.()']).join(' ');
+            const jobs = [400, 500, 700].map((w) => document.fonts.load(w + ' 16px "Noto Sans KR"', sample)).concat(document.fonts.load('700 30px Outfit', 'MONORY'));
+            await Promise.race([Promise.all(jobs), new Promise((res) => setTimeout(res, 3000))]);
+        }
+        // 흰 종이 영수증 (폭 600 · 2배 해상도). 높이는 내용에 맞춘다
+        function rcptDraw(spec) {
+            const W = 600, S = 2, X = 36, R = W - 36, VX = X + 84;
+            const FONT = '"Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
+            const f = (w, px) => w + ' ' + px + 'px ' + FONT;
+            const C = { ink: '#16161a', sub: '#6e6e76', line: '#dcdce0', gold: '#a8862c', minus: '#d14343' };
+            const meas = document.createElement('canvas').getContext('2d');
+            const ops = [];
+            let y = 0;
+            const text = (s, x, yy, font, color, align) => ops.push({ k: 't', s: String(s), x, y: yy, font, color, align: align || 'left' });
+            const rule = (yy, dashed, color, w) => ops.push({ k: 'l', y: yy, dashed, color: color || C.line, w: w || 1 });
+            // 띄어쓰기에서 줄바꿈, 한 단어가 너무 길면 글자 단위로
+            const wrap = (s, font, maxW) => {
+                meas.font = font;
+                const out = [];
+                let cur = '';
+                String(s).split(' ').forEach((word) => {
+                    const t = cur ? cur + ' ' + word : word;
+                    if (meas.measureText(t).width <= maxW) { cur = t; return; }
+                    if (cur) out.push(cur);
+                    cur = '';
+                    for (const ch of word) {
+                        if (cur && meas.measureText(cur + ch).width > maxW) { out.push(cur); cur = ch; } else cur += ch;
+                    }
+                });
+                if (cur) out.push(cur);
+                return out.length ? out : [''];
+            };
+            const won = (n) => (n < 0 ? '−' : '') + Math.abs(n).toLocaleString() + '원';
+            const kv = (rows) => rows.forEach(([k, v]) => {
+                y += 28;
+                text(k, X, y, f(400, 13.5), C.sub);
+                wrap(v, f(500, 15), R - VX).forEach((t, i) => { if (i) y += 22; text(t, VX, y, f(500, 15), C.ink); });
+            });
+            y = 62;
+            text('MONORY', X, y, '700 30px Outfit, ' + FONT, C.gold);
+            text('영수증', R, y, f(700, 24), C.ink, 'right');
+            y += 28; rule(y, true);
+            y += 4; kv(spec.info);
+            y += 20; rule(y, true);
+            y += 30; text('결제 내역', X, y, f(700, 13.5), C.sub);
+            y += 2;
+            spec.lines.forEach((l) => {
+                y += 30;
+                const top = y;
+                wrap(l.label, f(500, 15.5), R - X - 130).forEach((t, i) => { if (i) y += 22; text(t, X, y, f(500, 15.5), C.ink); });
+                text(won(l.amount), R, top, f(500, 15.5), l.amount < 0 ? C.minus : C.ink, 'right');
+                if (l.note) wrap(l.note, f(400, 12.5), R - X - 130).forEach((t) => { y += 19; text(t, X, y, f(400, 12.5), C.sub); });
+            });
+            y += 22; rule(y, false, C.ink, 1.5);
+            y += 40;
+            text('결제금액', X, y, f(700, 17), C.ink);
+            text(won(spec.total), R, y + 2, f(700, 26), C.gold, 'right');
+            spec.after.forEach(([k, v]) => { y += 30; text(k, X, y, f(500, 15), C.ink); text(won(v), R, y, f(700, 15), v < 0 ? C.minus : C.ink, 'right'); });
+            y += 22; rule(y, true);
+            y += 4; kv(spec.pay);
+            y += 20; rule(y, true);
+            y += 6;
+            RCPT_BIZ.concat('발행일 ' + spec.issued).forEach((t) => { y += 21; text(t, X, y, f(400, 12.5), C.sub); });
+            y += 8;
+            wrap(RCPT_NOTE, f(400, 11.5), R - X).forEach((t) => { y += 18; text(t, X, y, f(400, 11.5), C.sub); });
+            const H = Math.ceil(y + 34);
+            const cv = document.createElement('canvas');
+            cv.width = W * S; cv.height = H * S;
+            const ctx = cv.getContext('2d');
+            ctx.scale(S, S);
+            ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+            ctx.fillStyle = C.gold; ctx.fillRect(0, 0, W, 6);
+            ops.forEach((o) => {
+                if (o.k === 'l') {
+                    ctx.save(); ctx.strokeStyle = o.color; ctx.lineWidth = o.w; ctx.setLineDash(o.dashed ? [4, 4] : []);
+                    ctx.beginPath(); ctx.moveTo(X, o.y + 0.5); ctx.lineTo(R, o.y + 0.5); ctx.stroke(); ctx.restore();
+                    return;
+                }
+                ctx.font = o.font; ctx.fillStyle = o.color; ctx.textAlign = o.align; ctx.fillText(o.s, o.x, o.y);
+            });
+            return cv;
+        }
+        // [영수증 이미지] → 그려서 미리보기 창을 띄운다
+        async function rcptOpen() {
+            const id = rdId, r = id && resDocs.get(id);
+            const pr = r && rdPrice(r);
+            if (!pr || pr.loading) return;
+            const btn = document.getElementById('rd-rcpt');
+            if (btn) { btn.disabled = true; btn.lastChild.textContent = ' 만드는 중…'; }
+            const spec = rcptSpec(r, pr);
+            try { await rcptFonts(spec); } catch (e) { /* 글꼴을 못 불러와도 기본 글꼴로 그린다 */ }
+            if (btn) { btn.disabled = false; btn.lastChild.textContent = ' 영수증 이미지'; }
+            if (rdId !== id) return;
+            const url = rcptDraw(spec).toDataURL('image/png');
+            const bin = atob(url.split(',')[1]), bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            const m = String(r.date || '').match(/(\d{2})\.(\d{2})\.(\d{2})/);
+            const name = '모노리_영수증_' + (m ? '20' + m[1] + '-' + m[2] + '-' + m[3] : '예약') + '_' + (String(r.guestName || '').replace(/[\\/:*?"<>|\s]+/g, '').slice(0, 20) || '고객') + '.png';
+            rcpt = { url, name, file: new File([bytes], name, { type: 'image/png' }) };
+            rcptShow();
+        }
+        function rcptShow() {
+            rcptClose();
+            const coarse = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+            const tip = rcptIOS() ? "저장을 누르고 '이미지 저장'을 고르면 사진첩에 들어가요. 카카오톡으로 바로 보낼 수도 있어요."
+                : coarse ? '저장하면 사진 파일로 내려받아요. 이미지를 길게 눌러 저장해도 돼요.' : 'PNG 사진 파일로 내려받아요.';
+            const ov = document.createElement('div');
+            ov.id = 'rcpt-ov';
+            ov.className = 'ps-ov';
+            ov.innerHTML = `<div class="ps-box rcpt-box" role="dialog" aria-modal="true" aria-labelledby="rcpt-title" tabindex="-1">
+                <div class="ps-head"><h3 id="rcpt-title">영수증 미리보기</h3><button type="button" class="ps-x" onclick="rcptClose()" aria-label="닫기"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div>
+                <div class="rcpt-body"><img src="${rcpt.url}" alt="영수증 이미지"></div>
+                <div class="rcpt-foot"><p class="rd-sub">${tip}</p><button type="button" class="pl-btn" onclick="rcptSave()"><i class="fa-solid fa-download" aria-hidden="true"></i> 사진으로 저장</button></div>
+            </div>`;
+            ov.addEventListener('click', (ev) => { if (ev.target === ov) rcptClose(); });
+            document.body.appendChild(ov);
+            ov.querySelector('.rcpt-box').focus();
+            if (!rcptKeyBound) {
+                rcptKeyBound = true;
+                // 영수증 창이 떠 있으면 Esc 는 이 창만 닫는다 (예약 상세정보는 그대로)
+                document.addEventListener('keydown', (ev) => {
+                    if (ev.key === 'Escape' && document.getElementById('rcpt-ov')) { ev.preventDefault(); ev.stopPropagation(); rcptClose(); }
+                }, true);
+            }
+        }
+        function rcptClose() { const ov = document.getElementById('rcpt-ov'); if (ov) ov.remove(); }
+        function rcptSave() {
+            if (!rcpt) return;
+            if (rcptIOS() && navigator.canShare && navigator.canShare({ files: [rcpt.file] })) {
+                navigator.share({ files: [rcpt.file], title: '모노리 영수증' }).catch((e) => { if (!e || e.name !== 'AbortError') rcptDownload(); });
+                return;
+            }
+            rcptDownload();
+        }
+        function rcptDownload() {
+            const u = URL.createObjectURL(rcpt.file);
+            const a = document.createElement('a');
+            a.href = u; a.download = rcpt.name;
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(u), 10000);
+        }
+        // ── 요금 내역·영수증 끝 ───
+
         function rdRender() {
             const main = document.getElementById('rd-main');
             if (!main || !rdId) return;
@@ -4832,6 +5114,9 @@
             const partial = r.partialRefund && refund > 0 && st.key !== 'cancelled';
             const payLabel = st.key === 'cancelled' ? (refund > 0 ? '취소 · 환불' : '취소') : (partial ? '부분 환불' : '결제완료');
             const included = r.optionsAmount > 0 || coupon || r.pointUsed > 0;
+            // 요금 내역 (패키지 + 추가 인원 + 옵션 − 할인 = 결제금액). 계산할 수 없는 예약은 예전처럼 결제금액만
+            const pr = rdPrice(r);
+            const bill = pr && !pr.loading ? rdBillHtml(pr) : '';
 
             main.innerHTML = `
                 <div class="rd-top">
@@ -4873,14 +5158,16 @@
                 <section class="rd-sec"><h4>결제정보</h4><dl>
                     ${rdRow('결제상태', `<span class="rd-pay rd-t-${st.key === 'cancelled' ? 'cancelled' : (partial ? 'pending' : 'paid')}">${payLabel}</span>`)}
                     ${rdRow('결제번호', isFree ? '무료 예약 <span class="rd-sub">(포인트·쿠폰으로 전액)</span>' : (r.impUid ? e(r.impUid) : '-'))}
-                    ${rdRow('결제금액', `<b class="rd-amt">${rdWon(total)}</b>`)}
-                    ${r.optionsAmount > 0 ? rdRow('└ 옵션', '+' + rdWon(r.optionsAmount), 'rd-subrow') : ''}
-                    ${coupon ? rdRow('└ 쿠폰', `−${rdWon(coupon.discount)} <span class="rd-sub">${e(coupon.name || '')}</span>`, 'rd-subrow') : ''}
-                    ${r.pointUsed > 0 ? rdRow('└ 포인트', `−${Number(r.pointUsed).toLocaleString()}P`, 'rd-subrow') : ''}
+                    ${bill ? '' : rdRow('결제금액', `<b class="rd-amt">${rdWon(total)}</b>${pr && pr.loading ? ' <span class="rd-sub">요금 내역 불러오는 중…</span>' : ''}`)}
+                    ${!bill && r.optionsAmount > 0 ? rdRow('└ 옵션', '+' + rdWon(r.optionsAmount), 'rd-subrow') : ''}
+                    ${!bill && coupon ? rdRow('└ 쿠폰', `−${rdWon(coupon.discount)} <span class="rd-sub">${e(coupon.name || '')}</span>`, 'rd-subrow') : ''}
+                    ${!bill && r.pointUsed > 0 ? rdRow('└ 포인트', `−${Number(r.pointUsed).toLocaleString()}P`, 'rd-subrow') : ''}
+                </dl>${bill}<dl>
                     ${refund > 0 ? rdRow(st.key === 'cancelled' ? '환불' : '부분 환불', `−${rdWon(refund)}${r.refundRate ? ` <span class="rd-sub">(${Number(r.refundRate)}%)</span>` : ''}`) : ''}
                     ${partial ? rdRow('실결제', rdWon(Math.max(0, total - refund))) : ''}
                     ${r.pointsEarned > 0 ? rdRow('적립 포인트', `+${Number(r.pointsEarned).toLocaleString()}P${r.pointsClawed ? ` <span class="rd-sub">(−${Number(r.pointsClawed).toLocaleString()}P 회수)</span>` : ''}`) : ''}
-                </dl>${included ? '<p class="rd-note">└ 표시는 결제금액에 이미 반영된 내역입니다.</p>' : ''}</section>`;
+                </dl>${!bill && included ? '<p class="rd-note">└ 표시는 결제금액에 이미 반영된 내역입니다.</p>' : ''}
+                ${bill && st.key !== 'cancelled' ? `<div class="rd-inline"><button type="button" class="rd-mini" id="rd-rcpt" onclick="rcptOpen()"><i class="fa-solid fa-receipt" aria-hidden="true"></i> 영수증 이미지</button></div>` : ''}</section>`;
 
             hist.innerHTML = `<section class="rd-sec"><h4>진행이력</h4>${rdHistory(r, refund)}</section>`;
             foot.innerHTML = rdActions(id, r, st);
@@ -5018,7 +5305,7 @@
             document.body.appendChild(ov);
             document.addEventListener('keydown', (ev) => {
                 // 문자 미리보기처럼 다른 창이 위에 떠 있으면 그 창만 닫히게 둔다
-                if (ev.key === 'Escape' && rdId && !document.querySelector('[aria-modal="true"]:not(.rd-panel)')) closeResDetail();
+                if (ev.key === 'Escape' && !ev.defaultPrevented && rdId && !document.querySelector('[aria-modal="true"]:not(.rd-panel)')) closeResDetail();
             });
             window.addEventListener('popstate', () => { if (rdId) closeResDetail(true); });
         }
