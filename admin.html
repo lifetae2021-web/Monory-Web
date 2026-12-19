@@ -9,7 +9,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
     <!-- Load FontAwesome for icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="admin.css?v=1.3.142">
+    <link rel="stylesheet" href="admin.css?v=1.3.149">
     <script>
         // 파티 운영자(party_manager)는 파티 관리 화면만 본다. (실제 접근 제한은 Firestore·Storage 규칙과 서버가 한다)
         window.IS_PARTY_MGR = (function () {
@@ -143,6 +143,8 @@
                     <div class="stat-trend" id="dash-revenue-trend" style="color:var(--text-secondary);">
                         계산 중...
                     </div>
+                    <!-- 3채널(모노리·네이버·스클) 수수료 뺀 순수익. 대표 계정에만 보인다 (2026-12-19) -->
+                    <div class="dash-rev-net" id="dash-rev-net" style="display:none;"></div>
                 </div>
 
                 <div class="stat-card">
@@ -269,10 +271,11 @@
                                 <th style="min-width:80px;">결제 금액</th>
                                 <th style="min-width:110px;">결제일시</th>
                                 <th style="min-width:110px;">관리</th>
+                                <th style="width:40px;"><span class="sr-only">상세</span></th>
                             </tr>
                         </thead>
                         <tbody id="reservations-tbody">
-                            <tr><td colspan="11" style="text-align:center;padding:40px;color:var(--text-secondary);"><i class="fa-solid fa-circle-notch fa-spin" style="margin-right:8px;"></i>실시간 연결 중...</td></tr>
+                            <tr><td colspan="12" style="text-align:center;padding:40px;color:var(--text-secondary);"><i class="fa-solid fa-circle-notch fa-spin" style="margin-right:8px;"></i>실시간 연결 중...</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -426,36 +429,61 @@
              매출 통계 섹션 (Firestore 집계)
              ============================ -->
         <div class="content-area" id="section-stats" style="display:none;">
-            <div class="stats-grid" style="margin-bottom: 30px;">
-                <div class="stat-card">
-                    <div class="stat-header">
-                        <span>이번 달 총 매출</span>
-                        <div class="stat-icon"><i class="fa-solid fa-calendar-check"></i></div>
-                    </div>
-                    <div class="stat-value" id="stats-month-total">₩ 0</div>
-                    <div class="stat-trend trend-up" id="stats-month-count">총 0건</div>
+            <!-- 채널별 순수익: 모노리 사이트 · 네이버 · 스페이스클라우드의 수수료 뺀 실제 정산액. 이용한 달 기준 (2026-12-19) -->
+            <div class="pl-top">
+                <div class="pl-period">
+                    <button type="button" class="pl-nav" id="pl-prev" onclick="plStep(-1)" aria-label="이전 달"><i class="fa-solid fa-chevron-left"></i></button>
+                    <select id="pl-month" onchange="plSetMonth(this.value)" aria-label="기간"><option value="all">전체 누적</option></select>
+                    <button type="button" class="pl-nav" id="pl-next" onclick="plStep(1)" aria-label="다음 달"><i class="fa-solid fa-chevron-right"></i></button>
                 </div>
-                <div class="stat-card">
-                    <div class="stat-header">
-                        <span>오늘 매출</span>
-                        <div class="stat-icon"><i class="fa-solid fa-bolt"></i></div>
-                    </div>
-                    <div class="stat-value" id="stats-today-total">₩ 0</div>
-                    <div class="stat-trend" id="stats-today-count">오늘 0건</div>
+                <span class="pl-top-note">수수료 뺀 실제 정산액 · 이용한 달 기준</span>
+                <button type="button" class="pl-btn" onclick="psOpen()"><i class="fa-solid fa-plus"></i> 정산 내역 등록</button>
+            </div>
+            <div id="pl-msg" class="pl-msg" style="display:none;"></div>
+            <div class="stats-grid pl-cards" id="pl-cards">
+                <div class="stat-card pl-card total"><div class="stat-header"><span>총 순수익</span><div class="stat-icon"><i class="fa-solid fa-sack-dollar"></i></div></div><div class="stat-value"><i class="fa-solid fa-circle-notch fa-spin" style="font-size:1.2rem;opacity:0.5;"></i></div><div class="pl-card-sub">불러오는 중...</div></div>
+                <div class="stat-card pl-card ch monory"><div class="stat-header"><span>모노리 순수익</span><div class="stat-icon"><i class="fa-solid fa-store"></i></div></div><div class="stat-value">-</div><div class="pl-card-sub"></div></div>
+                <div class="stat-card pl-card ch naver"><div class="stat-header"><span>네이버 순수익</span><div class="stat-icon"><i class="fa-solid fa-n"></i></div></div><div class="stat-value">-</div><div class="pl-card-sub"></div></div>
+                <div class="stat-card pl-card ch spacecloud"><div class="stat-header"><span>스페이스클라우드 순수익</span><div class="stat-icon"><i class="fa-solid fa-cloud"></i></div></div><div class="stat-value">-</div><div class="pl-card-sub"></div></div>
+            </div>
+            <div id="pl-rate" class="pl-rate" style="display:none;"></div>
+
+            <div class="panel" id="pl-panel" style="margin-bottom:30px;">
+                <div class="panel-header" style="border-bottom:1px solid var(--border-color); padding-bottom:14px; margin-bottom:18px;">
+                    <h2 class="panel-title">
+                        <i class="fa-solid fa-scale-balanced" style="color:var(--accent-gold); margin-right:8px;"></i>월별 3채널 순수익
+                        <span style="margin-left:10px; font-size:0.85rem; color:var(--text-secondary); font-weight:400;">달을 누르면 그 달만 보고 비용을 넣을 수 있어요</span>
+                    </h2>
                 </div>
-                <div class="stat-card">
-                    <div class="stat-header">
-                        <span>누적 전체 매출</span>
-                        <div class="stat-icon"><i class="fa-solid fa-database"></i></div>
-                    </div>
-                    <div class="stat-value" id="stats-all-total">₩ 0</div>
-                    <div class="stat-trend" id="stats-all-count">전체 0건</div>
+                <div style="overflow-x:auto;">
+                    <table id="pl-table">
+                        <thead><tr><th>달</th><th class="num">모노리</th><th class="num">네이버</th><th class="num">스클</th><th class="num">순수익 합계</th><th class="num">비용</th><th class="num">남은 돈</th></tr></thead>
+                        <tbody id="pl-tbody"><tr><td colspan="7" style="text-align:center;padding:30px;color:var(--text-secondary);"><i class="fa-solid fa-circle-notch fa-spin" style="margin-right:8px;"></i>불러오는 중...</td></tr></tbody>
+                        <tfoot id="pl-tfoot"></tfoot>
+                    </table>
+                </div>
+                <div id="pl-summary" class="pl-summary"></div>
+                <div id="pl-costs" class="pl-costs"></div>
+            </div>
+
+            <div class="panel" id="pl-rows-panel" style="margin-bottom:30px;">
+                <div class="panel-header" style="border-bottom:1px solid var(--border-color); padding-bottom:14px; margin-bottom:16px;">
+                    <h2 class="panel-title"><i class="fa-solid fa-list-check" style="color:var(--accent-gold); margin-right:8px;"></i>상세 내역 <span id="pl-rows-period" class="pl-rows-period">전체</span></h2>
+                    <div class="pl-chips" id="pl-chf" role="group" aria-label="채널 거르기"></div>
+                </div>
+                <div id="pl-rows-sum" class="pl-rows-sum"></div>
+                <div style="overflow-x:auto;">
+                    <table id="pl-rtable">
+                        <thead><tr><th>채널</th><th>날짜</th><th>내용</th><th class="num">결제총액</th><th class="num">수수료</th><th class="num">순수익</th><th><span class="sr-only">관리</span></th></tr></thead>
+                        <tbody id="pl-rows"><tr><td colspan="7" class="pl-empty">불러오는 중...</td></tr></tbody>
+                    </table>
                 </div>
             </div>
+            <!-- /채널별 순수익 -->
 
             <div class="panel">
                 <div class="panel-header" style="border-bottom:1px solid var(--border-color); padding-bottom:16px; margin-bottom:24px;">
-                    <h2 class="panel-title"><i class="fa-solid fa-table-list" style="color:var(--accent-gold); margin-right:8px;"></i>일별 매출 리스트</h2>
+                    <h2 class="panel-title"><i class="fa-solid fa-table-list" style="color:var(--accent-gold); margin-right:8px;"></i>일별 매출 리스트<span style="margin-left:10px; font-size:0.85rem; color:var(--text-secondary); font-weight:400;">결제한 날 기준 · 사이트 결제만</span></h2>
                 </div>
                 <div style="overflow-x: auto;">
                     <table>
@@ -1555,6 +1583,7 @@
             } else if (name === 'stats') {
                 document.getElementById('section-stats').style.display = 'block';
                 loadRevenueStats();
+                loadMonthlyPL();
             } else if (name === 'parties') {
                 document.getElementById('section-parties').style.display = 'block';
                 loadParties();
@@ -3459,6 +3488,7 @@
                 renderExternalBlocks();
                 renderBlockCalendar();
                 renderOccupancy();
+                renderMonthlyPL();
             }, (e) => {
                 console.error(e);
                 document.getElementById('xb-tbody').innerHTML = '<tr><td colspan="5" style="text-align:center;padding:24px;color:#ef4444;">예약 현황을 불러오지 못했습니다.</td></tr>';
@@ -3539,6 +3569,951 @@
             }
         }
 
+        // ── 채널별 순수익 (매출 통계) ───────────────────────────────
+        // 모노리 사이트 · 네이버 · 스페이스클라우드 3채널의 "수수료 뺀 실제 정산액(순수익)"을 달마다·누적으로 본다 (2026-12-19).
+        //  - 모노리 사이트: reservations 결제액(부분 환불은 빼고, 취소는 돌려주지 않은 위약금만)에서 카드 수수료를 뺀다.
+        //      수수료율 기본값은 monory_finance/site_settings.cardFeeRate,
+        //      건별 정산 제외·수수료율·실정산액은 monory_finance/site_overrides.items[예약ID].
+        //      (예약 문서는 고객 본인도 읽을 수 있어서 내부 정산 값을 거기에 넣지 않는다)
+        //  - 네이버 · 스클 · 모노리 조정(파티 참가비·계좌이체 등 사이트 예약 밖의 돈): channel_settlements 에 대표가 넣는다.
+        //  - 달: 사이트 예약은 이용한 달, 정산 내역은 넣을 때 고른 귀속 월(month).
+        //  - 비용(월세·공과금·청소비·기타): monory_finance/monthly.months['YYYY-MM']. 수수료는 순수익에서 이미 빠져 비용에 넣지 않는다.
+        //  - 가동률: (사이트 예약 + 외부 마감) ÷ (그 달 일수 × 2타임). 대시보드와 같은 기준.
+        //  - 위 자료는 모두 대표(최고 관리자)만 읽고 쓴다 (firestore.rules).
+        const PL_COSTS = [
+            ['rent', '월세·관리비'],
+            ['utility', '공과금 (전기·가스·수도·인터넷)'],
+            ['cleaning', '청소비'],
+            ['etc', '광고·소모품·기타'],
+        ];
+        const PS_CH = { naver: '네이버', spacecloud: '스페이스클라우드', monory_adj: '모노리 조정' };
+        let plStarted = false;
+        let plRes = [];               // [{ id, r }] 예약 문서
+        let plResLoaded = false, plResErr = '';
+        let plSets = [];              // channel_settlements 문서
+        let plSetState = 'loading';   // loading | ok | denied | error
+        let plMonths = {};            // { 'YYYY-MM': { rent, utility, cleaning, etc } }
+        let plFeeRate = null;         // 카드 수수료율 기본값(%)
+        let plOv = {};                // { 예약ID: { excluded, feeRate, netAmount } }
+        let plFinState = 'loading';   // loading | ok | denied | error
+        let plSel = 'all';            // 'all' | 'YYYY-MM'
+        let plChF = 'all';            // 상세 내역 채널: all | monory | naver | spacecloud
+        let plEdit = null;            // 고치는 중인 사이트 예약 ID
+        let plList = [];              // 마지막으로 계산한 달 목록 (최근 달이 먼저)
+        let plUnsubRes = null, plUnsubFin = null, plUnsubSet = null;
+
+        const plWon = (n) => '₩ ' + (Math.round(Number(n) || 0) || 0).toLocaleString();
+        const plSigned = (n) => (Math.round(Number(n) || 0) < 0 ? '− ' : '') + plWon(Math.abs(Number(n) || 0));
+        function plNum(v) { const s = String(v == null ? '' : v).replace(/[^\d]/g, ''); return s ? Number(s) : 0; }
+        function plFmt(v) { const s = String(v == null ? '' : v).replace(/[^\d]/g, ''); return s ? Number(s).toLocaleString() : ''; }
+        // 부호 있는 정수. 빈칸이면 null ("−12,000"·"-12000" 도 읽는다)
+        function plInt(v) {
+            const t = String(v == null ? '' : v).trim();
+            const d = t.replace(/[^\d]/g, '');
+            if (!d) return null;
+            return /^[-−]/.test(t) ? -Number(d) : Number(d);
+        }
+        function plFmtSigned(v) { const n = plInt(v); return n == null ? '' : (n < 0 ? '-' : '') + Math.abs(n).toLocaleString(); }
+        // 수수료율: 빈칸 → null, 0~30 밖이거나 숫자가 아니면 NaN
+        function plRate(v) {
+            const t = String(v == null ? '' : v).trim().replace(',', '.').replace('%', '');
+            if (!t) return null;
+            const n = Number(t);
+            return isFinite(n) && n >= 0 && n <= 30 ? Math.round(n * 100) / 100 : NaN;
+        }
+        const plYm = (y, m) => y + '-' + String(m).padStart(2, '0');
+        function plNowYm() { const n = new Date(); return plYm(n.getFullYear(), n.getMonth() + 1); }
+        function plYmAdd(ym, k) { const p = ym.split('-').map(Number); const d = new Date(p[0], p[1] - 1 + k, 1); return plYm(d.getFullYear(), d.getMonth() + 1); }
+        function plYmLabel(ym) { const p = ym.split('-').map(Number); return p[0] + '년 ' + p[1] + '월'; }
+        function plFinRef(doc) { return firebase.firestore().collection('monory_finance').doc(doc); }
+        const plDeniedText = '대표 계정만 저장할 수 있거나, 보안 규칙이 아직 배포되지 않았습니다.';
+        // 예약 이용일 "26.12.20 (일)" · "2026년 12월 20일" → "2026-12-20"
+        function plDay(dateStr) {
+            const m = String(dateStr || '').match(/(\d{4}|\d{2})\s*[년.\-\/]\s*(\d{1,2})\s*[월.\-\/]\s*(\d{1,2})/);
+            if (!m || Number(m[2]) < 1 || Number(m[2]) > 12) return '';
+            return (m[1].length === 2 ? '20' + m[1] : m[1]) + '-' + String(m[2]).padStart(2, '0') + '-' + String(m[3]).padStart(2, '0');
+        }
+        // "2026-12-20" → "12.20 (일)" (올해가 아니면 "25.12.20 (토)")
+        function plDayLabel(iso) {
+            const p = String(iso || '').split('-').map(Number);
+            if (p.length !== 3 || !p[0]) return '-';
+            const dow = '일월화수목금토'[new Date(p[0], p[1] - 1, p[2]).getDay()];
+            return (p[0] === new Date().getFullYear() ? '' : String(p[0]).slice(2) + '.') + p[1] + '.' + p[2] + ' (' + dow + ')';
+        }
+
+        // 예약 한 건이 매출·가동률에 들어가는 몫
+        function plSiteEntry(r) {
+            const total = Number(r.totalAmount) || 0;
+            const refund = Number(r.refundAmount) || 0;
+            if (r.status === 'paid' || r.status === 'completed') {
+                return { count: 1, amount: Math.max(0, total - (r.partialRefund ? refund : 0)) };
+            }
+            if (r.status === 'cancelled' && r.refundAmount != null) {
+                // 환불 금액이 기록된 취소만 돌려주지 않은 돈(위약금)을 매출로 친다. 기록이 없으면 전액 돌려준 것으로 본다
+                return { count: 0, amount: Math.max(0, total - refund) };
+            }
+            return { count: 0, amount: 0 };
+        }
+
+        // 사이트 예약 한 건의 정산: 결제액 − 카드 수수료 = 순수익
+        //  정산 제외 > 건별 실정산액 > 건별 수수료율 > 기본 수수료율 순으로 쓴다
+        function plSiteNet(id, r) {
+            const e = plSiteEntry(r);
+            const ov = plOv[id] || {};
+            const o = { gross: e.amount, count: e.count, fee: 0, net: e.amount, rate: null, how: 'none', excluded: false };
+            if (ov.excluded) return Object.assign(o, { count: 0, net: 0, how: 'excluded', excluded: true });
+            if (typeof ov.netAmount === 'number') return Object.assign(o, { net: ov.netAmount, fee: e.amount - ov.netAmount, how: 'net' });
+            if (!e.amount) return o;
+            const own = typeof ov.feeRate === 'number';
+            const rate = own ? ov.feeRate : plFeeRate;
+            if (rate == null) return Object.assign(o, { how: 'norate' });
+            const fee = Math.round(e.amount * rate / 100);
+            return Object.assign(o, { rate, fee, net: e.amount - fee, how: own ? 'rate' : 'default' });
+        }
+
+        function plCompute() {
+            const now = plNowYm();
+            const map = {};
+            const get = (ym) => (map[ym] = map[ym] || { ym, siteCnt: 0, siteGross: 0, siteFee: 0, siteNet: 0, noRate: 0, excl: 0,
+                adj: 0, adjCnt: 0, naver: 0, naverCnt: 0, sc: 0, scCnt: 0, extCnt: 0, extNaver: 0, extSc: 0 });
+            const rows = [];
+            let skipped = 0;
+            plRes.forEach(({ id, r }) => {
+                const e = plSiteEntry(r);
+                if (!e.count && !e.amount) return;
+                const day = plDay(r.date);
+                const ym = day ? day.slice(0, 7) : resYm(r.date);
+                if (ym === 'etc') { skipped++; return; }
+                const s = plSiteNet(id, r);
+                const o = get(ym);
+                if (s.excluded) o.excl++;
+                else {
+                    o.siteCnt += s.count; o.siteGross += s.gross; o.siteFee += s.fee; o.siteNet += s.net;
+                    if (s.how === 'norate') o.noRate++;
+                }
+                rows.push({ kind: 'site', id, r, s, ym, day, ch: 'monory', net: s.net });
+            });
+            plSets.forEach((x) => {
+                if (!/^\d{4}-\d{2}$/.test(x.month || '') || !PS_CH[x.channel]) return;
+                const o = get(x.month);
+                const n = Number(x.netAmount) || 0;
+                if (x.channel === 'naver') { o.naver += n; o.naverCnt++; }
+                else if (x.channel === 'spacecloud') { o.sc += n; o.scCnt++; }
+                else { o.adj += n; o.adjCnt++; }
+                rows.push({ kind: 'set', id: x.id, x, ym: x.month, day: x.settledDate || '', ch: x.channel === 'monory_adj' ? 'monory' : x.channel, net: n });
+            });
+            (xbSlots || []).forEach((s) => {
+                if (!s.external || !s.y || !s.m) return;
+                const o = get(plYm(s.y, s.m));
+                o.extCnt++;
+                if (s.source === 'naver') o.extNaver++;
+                else if (s.source === 'spacecloud') o.extSc++;
+            });
+            Object.keys(plMonths).forEach((ym) => { if (/^\d{4}-\d{2}$/.test(ym)) get(ym); });
+            // 자료가 있는 첫 달(최대 24달 전)부터 이번 달까지는 빠짐없이, 그 뒤 달은 자료가 있는 달만
+            const keys = Object.keys(map).sort();
+            const from = plYmAdd(now, -23);
+            let start = keys.length ? keys[0] : now;
+            if (start < from) start = from;
+            if (start > now) start = now;
+            const list = [];
+            for (let ym = start; ym <= now; ym = plYmAdd(ym, 1)) list.push(get(ym));
+            keys.filter((ym) => ym > now).forEach((ym) => list.push(map[ym]));
+            list.forEach((o) => {
+                const p = o.ym.split('-').map(Number);
+                o.slots = new Date(p[0], p[1], 0).getDate() * 2;
+                o.booked = o.siteCnt + o.extCnt;
+                o.occ = o.booked / o.slots * 100;
+                o.monory = o.siteNet + o.adj;
+                o.total = o.monory + o.naver + o.sc;
+                const mm = plMonths[o.ym];
+                o.costEntered = !!mm;
+                o.cost = mm ? PL_COSTS.reduce((t, c) => t + (Number(mm[c[0]]) || 0), 0) : 0;
+                o.left = o.costEntered ? o.total - o.cost : null;
+                o.state = o.ym < now ? 'done' : o.ym === now ? 'now' : 'future';
+            });
+            const inList = new Set(list.map((o) => o.ym));
+            return { list: list.reverse(), rows: rows.filter((x) => inList.has(x.ym)), skipped };
+        }
+
+        // 고른 기간(전체 또는 한 달)의 합계
+        function plPick(list, sel) {
+            const arr = sel === 'all' ? list : list.filter((o) => o.ym === sel);
+            const t = { months: arr.length };
+            ['siteCnt', 'siteGross', 'siteFee', 'siteNet', 'noRate', 'excl', 'adj', 'adjCnt', 'naver', 'naverCnt', 'sc', 'scCnt',
+                'extCnt', 'extNaver', 'extSc', 'slots', 'booked', 'monory', 'total'].forEach((k) => { t[k] = arr.reduce((s, o) => s + o[k], 0); });
+            const wc = arr.filter((o) => o.costEntered);
+            t.costMonths = wc.length;
+            t.cost = wc.reduce((s, o) => s + o.cost, 0);
+            t.left = wc.reduce((s, o) => s + o.left, 0);
+            // 전체 누적 가동률은 이번 달까지만 (아직 안 온 달은 예약이 덜 차 있어 평균을 끌어내린다. 돈·예약 건수에는 그대로 넣는다)
+            const oa = sel === 'all' ? arr.filter((o) => o.state !== 'future') : arr;
+            const oSlots = oa.reduce((s, o) => s + o.slots, 0);
+            t.occ = oSlots ? oa.reduce((s, o) => s + o.booked, 0) / oSlots * 100 : 0;
+            return t;
+        }
+
+        // 대시보드 매출 카드용: 그 달(이용한 달 기준) 3채널 순수익. 아직 못 불러왔거나 권한이 없으면 null
+        function plMonthNet(ym) {
+            if (!plResLoaded || plFinState !== 'ok' || plSetState !== 'ok') return null;
+            const o = plCompute().list.find((x) => x.ym === ym);
+            return o || { ym, total: 0, monory: 0, naver: 0, sc: 0, naverCnt: 0, scCnt: 0, extNaver: 0, extSc: 0, noRate: 0 };
+        }
+
+        // 자료 구독 시작 (매출 통계·대시보드가 같이 쓴다)
+        //  retry: 권한이 없어 끊긴 구독도 다시 시도할지 (매출 통계를 열 때만. 대시보드는 일반 관리자에게 오류가 쌓이지 않게 다시 시도하지 않는다)
+        function plStartData(retry) {
+            if (typeof firebase === 'undefined') return false;
+            const db = firebase.firestore();
+            if (!plUnsubRes) {
+                plUnsubRes = db.collection('reservations').onSnapshot((snap) => {
+                    plResErr = '';
+                    plResLoaded = true;
+                    plRes = snap.docs.map((d) => ({ id: d.id, r: d.data() }));
+                    renderMonthlyPL();
+                }, (e) => { console.error(e); plResErr = e.message; plUnsubRes = null; renderMonthlyPL(); });
+            }
+            if (!plUnsubFin && (retry || plFinState !== 'denied')) {
+                plUnsubFin = db.collection('monory_finance').onSnapshot((snap) => {
+                    plFinState = 'ok';
+                    plMonths = {};
+                    plFeeRate = null;
+                    plOv = {};
+                    snap.forEach((d) => {
+                        const v = d.data();
+                        if (d.id === 'monthly') plMonths = v.months || {};
+                        else if (d.id === 'site_settings') plFeeRate = typeof v.cardFeeRate === 'number' ? v.cardFeeRate : null;
+                        else if (d.id === 'site_overrides') plOv = v.items || {};
+                    });
+                    renderMonthlyPL();
+                }, (e) => {
+                    console.error(e);
+                    plFinState = e.code === 'permission-denied' ? 'denied' : 'error';
+                    plUnsubFin = null; // 다음에 화면을 열 때 다시 시도
+                    renderMonthlyPL();
+                });
+            }
+            if (!plUnsubSet && (retry || plSetState !== 'denied')) {
+                plUnsubSet = db.collection('channel_settlements').onSnapshot((snap) => {
+                    plSetState = 'ok';
+                    plSets = snap.docs.map((d) => Object.assign({ id: d.id }, d.data()));
+                    renderMonthlyPL();
+                }, (e) => {
+                    console.error(e);
+                    plSetState = e.code === 'permission-denied' ? 'denied' : 'error';
+                    plUnsubSet = null;
+                    renderMonthlyPL();
+                });
+            }
+            return true;
+        }
+
+        function loadMonthlyPL() {
+            if (!plStartData(true)) return;
+            plStarted = true;
+            loadExternalBlocks();
+            renderMonthlyPL();
+        }
+
+        function renderMonthlyPL() {
+            if (window.dashRevLoaded) dashRevRender();
+            const tbody = document.getElementById('pl-tbody');
+            if (!tbody || !plStarted || (!plResLoaded && !plResErr)) return;
+            const { list, rows, skipped } = plCompute();
+            plList = list;
+            if (plSel !== 'all' && !list.some((o) => o.ym === plSel)) plSel = 'all';
+
+            const notes = [];
+            if (plFinState === 'denied' && plSetState === 'denied') {
+                notes.push('순수익·정산 자료는 대표(최고 관리자) 계정만 볼 수 있습니다. 대표 계정인데도 이 문구가 보이면 보안 규칙이 아직 배포되지 않은 것입니다.');
+            } else {
+                if (plFinState === 'denied') notes.push('카드 수수료율·건별 조정·비용은 대표(최고 관리자) 계정만 볼 수 있습니다. 모노리 순수익이 수수료를 빼지 않고 계산됩니다.');
+                if (plSetState === 'denied') notes.push('네이버·스클 정산 내역을 읽을 권한이 없습니다. 보안 규칙(정산 내역)이 아직 배포되지 않았거나 대표 계정이 아닙니다.');
+            }
+            if (plFinState === 'error' || plSetState === 'error') notes.push('정산 자료를 불러오지 못했습니다. 새로고침해 주세요.');
+            if (plResErr) notes.push('예약 자료를 불러오지 못했습니다: ' + plResErr);
+            if (skipped) notes.push('이용 날짜를 읽지 못한 예약 ' + skipped + '건은 빠졌습니다.');
+            const msg = document.getElementById('pl-msg');
+            msg.style.display = notes.length ? 'block' : 'none';
+            msg.innerHTML = notes.map(escH).join('<br>');
+
+            plRenderPeriod(list);
+            plRenderCards(plPick(list, plSel));
+            plRenderRate();
+            plRenderTable(list);
+            plRenderAvg(list);
+            plRenderCosts();
+            plRenderRows(rows);
+        }
+
+        // 기간 고르기 (전체 누적 / 달)
+        function plRenderPeriod(list) {
+            const sel = document.getElementById('pl-month');
+            if (!sel) return;
+            const opts = '<option value="all">전체 누적</option>' + list.map((o) => '<option value="' + o.ym + '">' + plYmLabel(o.ym)
+                + (o.state === 'now' ? ' (이번 달)' : o.state === 'future' ? ' (예정)' : '') + '</option>').join('');
+            if (sel.dataset.opts !== opts) { sel.innerHTML = opts; sel.dataset.opts = opts; }
+            sel.value = plSel;
+            const yms = list.map((o) => o.ym); // 최근 달이 먼저
+            const prev = document.getElementById('pl-prev'), next = document.getElementById('pl-next');
+            if (prev) prev.disabled = plSel === 'all' ? !yms.length : yms.indexOf(plSel) >= yms.length - 1;
+            if (next) next.disabled = plSel === 'all' || yms.indexOf(plSel) <= 0;
+        }
+        function plSetMonth(ym) {
+            plSel = ym || 'all';
+            plEdit = null;
+            renderMonthlyPL();
+        }
+        function plRowPick(ym) { plSetMonth(plSel === ym ? 'all' : ym); }
+        function plStep(k) {
+            const yms = plList.map((o) => o.ym).reverse(); // 오래된 달이 먼저
+            if (!yms.length) return;
+            if (plSel === 'all') { if (k < 0) plSetMonth(yms.indexOf(plNowYm()) >= 0 ? plNowYm() : yms[yms.length - 1]); return; }
+            const i = yms.indexOf(plSel) + k;
+            if (i >= 0 && i < yms.length) plSetMonth(yms[i]);
+        }
+
+        // 위쪽 카드 4개: 총 순수익 + 채널별 순수익
+        function plRenderCards(t) {
+            const box = document.getElementById('pl-cards');
+            if (!box) return;
+            const finOk = plFinState === 'ok', setOk = plSetState === 'ok';
+            const pct = (v) => (t.total > 0 ? Math.max(0, Math.round(v / t.total * 1000) / 10) + '%' : '—');
+            const warn = (s) => '<span class="pl-warn">' + s + '</span>';
+            const period = plSel === 'all' ? '전체 누적' : (plSel.slice(0, 4) === String(new Date().getFullYear()) ? Number(plSel.slice(5)) + '월' : plYmLabel(plSel));
+            const card = (cls, label, icon, value, sub) => '<div class="stat-card pl-card ' + cls + '">'
+                + '<div class="stat-header"><span>' + label + '</span><div class="stat-icon"><i class="fa-solid ' + icon + '"></i></div></div>'
+                + '<div class="stat-value">' + value + '</div><div class="pl-card-sub">' + sub + '</div></div>';
+            let totalSub = (plSel === 'all' ? t.months + '달 · ' : '') + '예약 ' + t.booked + '건 · 가동률 ' + t.occ.toFixed(1) + '%';
+            if (finOk && t.costMonths) {
+                totalSub += '<br>' + (plSel === 'all' ? '비용 넣은 ' + t.costMonths + '달 남은 돈 ' : '비용 빼면 ')
+                    + '<span class="' + (t.left >= 0 ? 'pl-plus' : 'pl-minus') + '">' + plSigned(t.left) + '</span>';
+            }
+            if (!setOk) totalSub = warn('네이버·스클 빠짐') + '<br>' + totalSub;
+            let monSub = '비중 ' + pct(t.monory) + ' · 사이트 ' + t.siteCnt + '건' + (t.adjCnt ? ' · 조정 ' + t.adjCnt + '건' : '');
+            if (!finOk) monSub += '<br>' + warn('카드 수수료 미반영');
+            else if (t.noRate) monSub += '<br>' + warn('수수료율 미입력 ' + t.noRate + '건');
+            else if (t.siteFee) monSub += '<br>카드 수수료 ' + plWon(t.siteFee) + ' 뺌';
+            const future = plSel !== 'all' && plSel > plNowYm();
+            const chSub = (net, cnt, ext, name) => {
+                if (!setOk) return warn('정산 내역을 못 불러옴');
+                let s = '비중 ' + pct(net) + ' · 정산 ' + cnt + '건';
+                if (ext) s += '<br>' + (cnt || future ? '외부 마감 ' + ext + '건' : warn(name + ' 예약 ' + ext + '건 · 정산 미입력'));
+                return s;
+            };
+            const dash = '<span class="pl-none">—</span>';
+            box.innerHTML = card('total', '총 순수익 · ' + period, 'fa-sack-dollar', plSigned(t.total), totalSub)
+                + card('ch monory', '모노리 순수익', 'fa-store', plSigned(t.monory), monSub)
+                + card('ch naver', '네이버 순수익', 'fa-n', setOk ? plSigned(t.naver) : dash, chSub(t.naver, t.naverCnt, t.extNaver, '네이버'))
+                + card('ch spacecloud', '스페이스클라우드 순수익', 'fa-cloud', setOk ? plSigned(t.sc) : dash, chSub(t.sc, t.scCnt, t.extSc, '스클'));
+        }
+
+        // 카드 수수료율 기본값
+        function plRenderRate() {
+            const el = document.getElementById('pl-rate');
+            if (!el) return;
+            if (plFinState !== 'ok') { el.style.display = 'none'; return; }
+            el.style.display = '';
+            if (el.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+            el.innerHTML = '<span class="pl-rate-label"><i class="fa-solid fa-credit-card"></i> 모노리 사이트 카드 수수료율 (기본)</span>'
+                + '<span class="pl-rate-in"><input id="pl-rate-in" type="text" inputmode="decimal" placeholder="예: 3.3" aria-label="카드 수수료율 기본값(%)" value="'
+                + (plFeeRate != null ? plFeeRate : '') + '" onkeydown="if(event.key===\'Enter\')plSaveRate()"> %</span>'
+                + '<button type="button" class="pl-btn ghost sm" onclick="plSaveRate()">저장</button>'
+                + '<span class="pl-hint">' + (plFeeRate == null ? '<span class="pl-warn">아직 안 넣어서 모노리 순수익이 결제액 그대로예요.</span> ' : '')
+                + '부가세까지 포함한 실제 비율. 건별로 실정산액을 넣으면 그 값이 먼저예요.</span>';
+        }
+        async function plSaveRate() {
+            const el = document.getElementById('pl-rate-in');
+            const rate = plRate(el ? el.value : '');
+            if (Number.isNaN(rate)) { alert('수수료율은 0~30 사이 숫자로 넣어 주세요. (예: 3.3)'); return; }
+            if (el) el.blur();
+            try {
+                await plFinRef('site_settings').set({ cardFeeRate: rate, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true });
+            } catch (e) {
+                console.error(e);
+                alert('저장하지 못했습니다: ' + (e.code === 'permission-denied' ? plDeniedText : e.message));
+            }
+        }
+
+        // 월별 3채널 순수익 표
+        function plRenderTable(list) {
+            const tbody = document.getElementById('pl-tbody'), tfoot = document.getElementById('pl-tfoot');
+            const finOk = plFinState === 'ok', setOk = plSetState === 'ok';
+            const none = (s) => '<span class="pl-none">' + s + '</span>';
+            const money = (n) => (n ? plSigned(n) : none('₩ 0'));
+            const sub = (s, cls) => (s ? '<span class="pl-sub' + (cls ? ' ' + cls : '') + '">' + s + '</span>' : '');
+            const chCell = (net, cnt, ext, state) => {
+                if (!setOk) return none('—');
+                // 아직 오지 않은 달은 정산이 없는 게 정상이라 경고하지 않고 예약 건수만 보여 준다
+                return money(net) + (cnt ? sub('정산 ' + cnt + '건') : ext ? (state === 'future' ? sub('예약 ' + ext + '건') : sub('예약 ' + ext + '건 · 미입력', 'pl-warn')) : '');
+            };
+            const leftHtml = (n) => '<span class="' + (n >= 0 ? 'pl-plus' : 'pl-minus') + '">' + plSigned(n) + '</span>';
+            tbody.innerHTML = list.map((o) => {
+                const tag = o.state === 'now' ? '<span class="pl-tag">진행 중</span>' : o.state === 'future' ? '<span class="pl-tag">예정</span>' : '';
+                const monSub = [];
+                if (o.siteCnt) monSub.push('사이트 ' + o.siteCnt + '건');
+                if (o.adjCnt) monSub.push('조정 ' + o.adjCnt + '건');
+                return '<tr data-ym="' + o.ym + '"' + (plSel === o.ym ? ' class="on"' : '') + ' tabindex="0" onclick="plRowPick(\'' + o.ym + '\')"'
+                    + ' onkeydown="if(event.key===\'Enter\')plRowPick(\'' + o.ym + '\')">'
+                    + '<td class="pl-c-month">' + plYmLabel(o.ym) + tag + sub('예약 ' + o.booked + '건 · 가동률 ' + o.occ.toFixed(1) + '%') + '</td>'
+                    + '<td class="pl-c-mon">' + money(o.monory) + sub(monSub.join(' · ')) + (o.noRate && finOk ? sub('수수료율 미입력', 'pl-warn') : '') + '</td>'
+                    + '<td class="pl-c-nav">' + chCell(o.naver, o.naverCnt, o.extNaver, o.state) + '</td>'
+                    + '<td class="pl-c-sc">' + chCell(o.sc, o.scCnt, o.extSc, o.state) + '</td>'
+                    + '<td class="pl-c-tot"><b>' + plSigned(o.total) + '</b></td>'
+                    + '<td class="pl-c-cost">' + (!finOk ? none('—') : o.costEntered ? plWon(o.cost) : none('입력 전')) + '</td>'
+                    + '<td class="pl-c-net">' + ((!finOk || o.left == null) ? none('—') : leftHtml(o.left)) + '</td>'
+                    + '</tr>';
+            }).join('');
+            if (!tfoot) return;
+            if (list.length < 2) { tfoot.innerHTML = ''; return; }
+            const t = plPick(list, 'all');
+            tfoot.innerHTML = '<tr class="pl-foot"><td class="pl-c-month">합계' + sub(list.length + '달') + '</td>'
+                + '<td class="pl-c-mon">' + plSigned(t.monory) + '</td>'
+                + '<td class="pl-c-nav">' + (setOk ? plSigned(t.naver) : none('—')) + '</td>'
+                + '<td class="pl-c-sc">' + (setOk ? plSigned(t.sc) : none('—')) + '</td>'
+                + '<td class="pl-c-tot"><b>' + plSigned(t.total) + '</b></td>'
+                + '<td class="pl-c-cost">' + (finOk && t.costMonths ? plWon(t.cost) : none('—')) + '</td>'
+                + '<td class="pl-c-net">' + (finOk && t.costMonths ? leftHtml(t.left) + (t.costMonths < list.length ? sub('비용 넣은 ' + t.costMonths + '달') : '') : none('—')) + '</td>'
+                + '</tr>';
+        }
+
+        // 다 끝난 달 평균
+        function plRenderAvg(list) {
+            const sumEl = document.getElementById('pl-summary');
+            if (!sumEl) return;
+            const done = list.filter((o) => o.state === 'done');
+            if (!done.length) { sumEl.innerHTML = '<span>아직 다 끝난 달이 없어 평균을 낼 수 없습니다.</span>'; return; }
+            const avg = (arr, f) => arr.reduce((t, o) => t + f(o), 0) / arr.length;
+            const first = done[done.length - 1].ym, last = done[0].ym;
+            const short = (ym) => (first.slice(0, 4) === last.slice(0, 4) ? Number(ym.slice(5)) + '월' : plYmLabel(ym));
+            const range = first === last ? short(first) : short(first) + '~' + short(last);
+            const withCost = done.filter((o) => o.costEntered);
+            const left = plFinState !== 'ok' ? '<b>—</b>'
+                : withCost.length ? '<b>' + plSigned(avg(withCost, (o) => o.left)) + '</b>' + (withCost.length < done.length ? ' (비용 넣은 ' + withCost.length + '달 기준)' : '')
+                : '<b>—</b> (비용을 넣으면 보여요)';
+            sumEl.innerHTML = '<span>다 끝난 달 평균 · ' + range + ' (' + done.length + '달)</span>'
+                + '<span>순수익<b>' + plSigned(avg(done, (o) => o.total)) + '</b></span>'
+                + '<span>가동률<b>' + avg(done, (o) => o.occ).toFixed(1) + '%</b></span>'
+                + '<span>남은 돈' + left + '</span>';
+        }
+
+        // 고른 달의 비용 칸
+        function plRenderCosts() {
+            const box = document.getElementById('pl-costs');
+            if (!box) return;
+            const finOk = plFinState === 'ok';
+            const key = plSel + '|' + plFinState;
+            // 입력하는 중에는 칸을 다시 그리지 않는다 (저장 직후 화면이 새로 그려져 쓰던 칸이 날아가지 않게)
+            const typing = box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT';
+            if (box.dataset.key === key || typing) return;
+            box.dataset.key = key;
+            if (plSel === 'all') {
+                box.innerHTML = '<div class="pl-costs-hint"><i class="fa-regular fa-hand-pointer"></i> 표에서 달을 누르면 그 달 비용(월세·공과금·청소비 등)을 넣을 수 있어요.</div>';
+                return;
+            }
+            const mm = plMonths[plSel] || {};
+            const field = (k, label) => '<label class="pl-field">' + label
+                + '<input type="text" inputmode="numeric" id="pl-in-' + k + '" placeholder="0" value="' + (mm[k] != null ? plFmt(mm[k]) : '') + '"'
+                + (finOk ? '' : ' disabled') + ' onblur="this.value=plFmt(this.value)"></label>';
+            box.innerHTML = '<div class="pl-box"><div class="pl-box-title">' + plYmLabel(plSel) + ' 비용<span class="pl-hint">이 달에 나간 돈 · 카드·플랫폼 수수료는 순수익에서 이미 빠져서 넣지 않아요</span></div>'
+                + '<div class="pl-grid">' + PL_COSTS.map((c) => field(c[0], c[1])).join('') + '</div>'
+                + '<div class="pl-btns">' + (finOk
+                    ? '<button type="button" class="pl-btn ghost" onclick="plCopyPrevCosts(\'' + plSel + '\')">지난달 비용 그대로 채우기</button>'
+                      + '<button type="button" class="pl-btn" id="pl-save" onclick="plSaveMonth(\'' + plSel + '\')">저장</button><span class="pl-saved" id="pl-saved"></span>'
+                    : '<span class="pl-none" style="font-size:0.85rem;">대표 계정으로 로그인하면 넣을 수 있어요.</span>') + '</div></div>';
+        }
+        function plCopyPrevCosts(ym) {
+            const prev = Object.keys(plMonths).filter((k) => /^\d{4}-\d{2}$/.test(k) && k < ym).sort().pop();
+            if (!prev) { alert('앞서 비용을 넣은 달이 없습니다.'); return; }
+            PL_COSTS.forEach((c) => { const el = document.getElementById('pl-in-' + c[0]); if (el) el.value = plFmt(plMonths[prev][c[0]]); });
+            const s = document.getElementById('pl-saved');
+            if (s) s.textContent = plYmLabel(prev) + ' 비용을 채웠어요. 확인하고 저장을 눌러 주세요.';
+        }
+        async function plSaveMonth(ym) {
+            const val = (k) => plNum((document.getElementById('pl-in-' + k) || {}).value);
+            const data = {};
+            PL_COSTS.forEach((c) => { data[c[0]] = val(c[0]); });
+            data.updatedAt = firebase.firestore.FieldValue.serverTimestamp();
+            const btn = document.getElementById('pl-save'), s = document.getElementById('pl-saved');
+            if (btn) btn.disabled = true;
+            try {
+                await plFinRef('monthly').set({ months: { [ym]: data } }, { merge: true });
+                if (s) s.textContent = '저장했습니다.';
+            } catch (e) {
+                console.error(e);
+                if (s) s.textContent = '';
+                alert('저장하지 못했습니다: ' + (e.code === 'permission-denied' ? plDeniedText : e.message));
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        // 상세 내역: 사이트 예약(이용일) + 정산 내역(정산일)
+        function plRenderRows(rows) {
+            const tbody = document.getElementById('pl-rows');
+            if (!tbody) return;
+            const inPeriod = rows.filter((x) => plSel === 'all' || x.ym === plSel);
+            const cnt = { all: inPeriod.length, monory: 0, naver: 0, spacecloud: 0 };
+            inPeriod.forEach((x) => { cnt[x.ch]++; });
+            const chips = document.getElementById('pl-chf');
+            if (chips) chips.innerHTML = [['all', '전체'], ['monory', '모노리'], ['naver', '네이버'], ['spacecloud', '스클']].map((c) =>
+                '<button type="button" class="pl-chip' + (plChF === c[0] ? ' on' : '') + '" aria-pressed="' + (plChF === c[0]) + '" onclick="plSetChF(\'' + c[0] + '\')">'
+                + c[1] + ' <span>' + cnt[c[0]] + '</span></button>').join('');
+            const title = document.getElementById('pl-rows-period');
+            if (title) title.textContent = plSel === 'all' ? '전체' : plYmLabel(plSel);
+            // 고치는 칸에 쓰는 중이면 다시 그리지 않는다
+            const ae = document.activeElement;
+            if (tbody.contains(ae) && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName)) return;
+            const list = inPeriod.filter((x) => plChF === 'all' || x.ch === plChF)
+                .sort((a, b) => (b.day || '').localeCompare(a.day || '') || (a.kind === b.kind ? 0 : a.kind === 'site' ? -1 : 1));
+            const sumEl = document.getElementById('pl-rows-sum');
+            if (sumEl) sumEl.innerHTML = list.length ? list.length + '건 · 순수익 합계 <b>' + plSigned(list.reduce((t, x) => t + x.net, 0)) + '</b>' : '';
+            if (!list.length) {
+                tbody.innerHTML = '<tr><td colspan="7" class="pl-empty">이 기간에 ' + (plChF === 'all' ? '' : { monory: '모노리 ', naver: '네이버 ', spacecloud: '스클 ' }[plChF])
+                    + '내역이 없습니다.' + (plSetState === 'ok' || plChF === 'monory' ? '' : ' (정산 내역을 못 불러왔습니다)') + '</td></tr>';
+                return;
+            }
+            tbody.innerHTML = list.map((x) => (x.kind === 'site' ? plSiteRow(x) : plSetRow(x))).join('');
+        }
+        function plSetChF(k) { plChF = k; plEdit = null; renderMonthlyPL(); }
+
+        function plSiteRow(x) {
+            const r = x.r, s = x.s;
+            const editing = plEdit === x.id;
+            const tags = (r.status === 'cancelled' ? '<span class="pl-tag">취소 위약금</span>' : '') + (s.excluded ? '<span class="pl-tag ex">정산 제외</span>' : '');
+            let fee;
+            if (s.excluded) fee = '<span class="pl-none">—</span>';
+            else if (s.how === 'norate') fee = '<span class="pl-warn">수수료율 미입력</span>';
+            else if (s.how === 'net') fee = plSigned(s.fee) + '<span class="pl-sub">실정산액 입력</span>';
+            else if (s.how === 'rate' || s.how === 'default') fee = plWon(s.fee) + '<span class="pl-sub">' + s.rate + '%' + (s.how === 'rate' ? ' (이 건만)' : '') + '</span>';
+            else fee = '<span class="pl-none">₩ 0</span>';
+            const net = s.excluded ? '<s class="pl-none">' + plWon(s.gross) + '</s>' : plSigned(s.net);
+            const name = escH(r.guestName || '-') + (r.packageName ? ' · ' + escH(r.packageName) : '');
+            return '<tr class="pl-r' + (s.excluded ? ' ex' : '') + (editing ? ' editing' : '') + '">'
+                + '<td class="pl-r-ch"><span class="pl-badge monory">모노리</span></td>'
+                + '<td class="pl-r-day">' + (x.day ? plDayLabel(x.day) : escH(r.date || '-')) + '<span class="pl-sub">이용일</span></td>'
+                + '<td class="pl-r-memo">' + name + tags + '</td>'
+                + '<td class="pl-r-gross">' + plWon(s.gross) + '</td>'
+                + '<td class="pl-r-fee">' + fee + '</td>'
+                + '<td class="pl-r-net"><b>' + net + '</b></td>'
+                + '<td class="pl-r-act">' + (plFinState === 'ok'
+                    ? '<button type="button" class="pl-mini" aria-expanded="' + editing + '" onclick="plEditSite(\'' + jsArg(x.id) + '\')">' + (editing ? '닫기' : '수정') + '</button>' : '') + '</td>'
+                + '</tr>' + (editing ? plSiteEditor(x) : '');
+        }
+        function plSiteEditor(x) {
+            const ov = plOv[x.id] || {};
+            return '<tr class="pl-edit-row"><td colspan="7"><div class="pl-edit">'
+                + '<label class="pl-check"><input type="checkbox" id="pse-ex"' + (ov.excluded ? ' checked' : '') + '> 테스트·정산 제외 <span class="pl-hint">순수익과 가동률에서 뺍니다</span></label>'
+                + '<div class="pl-edit-grid">'
+                + '<label class="pl-field">이 건 수수료율 (%)<input type="text" id="pse-rate" inputmode="decimal" placeholder="' + (plFeeRate != null ? '기본 ' + plFeeRate : '기본값 없음') + '" value="'
+                + (typeof ov.feeRate === 'number' ? ov.feeRate : '') + '"></label>'
+                + '<label class="pl-field">실정산액 (원)<input type="text" id="pse-net" inputmode="numeric" placeholder="포트원 정산액" value="'
+                + (typeof ov.netAmount === 'number' ? plFmtSigned(ov.netAmount) : '') + '" onblur="this.value=plFmtSigned(this.value)"></label>'
+                + '</div>'
+                + '<div class="pl-hint" style="margin-left:0;">결제액 ' + plWon(x.s.gross) + ' · 실정산액을 넣으면 수수료율보다 먼저 써요. 둘 다 비우면 기본 수수료율로 계산해요.</div>'
+                + '<div class="pl-btns" style="margin-top:0;"><button type="button" class="pl-btn" onclick="plSaveSite(\'' + jsArg(x.id) + '\')">저장</button>'
+                + '<button type="button" class="pl-btn ghost" onclick="plResetSite(\'' + jsArg(x.id) + '\')">기본값으로</button>'
+                + '<button type="button" class="pl-btn ghost" onclick="plEditSite(null)">닫기</button></div>'
+                + '</div></td></tr>';
+        }
+        function plEditSite(id) {
+            plEdit = id && plEdit !== id ? id : null;
+            renderMonthlyPL();
+        }
+        async function plSaveSite(id) {
+            const x = plRes.find((v) => v.id === id);
+            if (!x) return;
+            const ex = document.getElementById('pse-ex').checked;
+            const rate = plRate(document.getElementById('pse-rate').value);
+            const net = plInt(document.getElementById('pse-net').value);
+            if (Number.isNaN(rate)) { alert('수수료율은 0~30 사이 숫자로 넣어 주세요. (예: 3.3)'); return; }
+            if (net != null && Math.abs(net) > 100000000) { alert('실정산액이 너무 큽니다. 다시 확인해 주세요.'); return; }
+            const gross = plSiteEntry(x.r).amount;
+            if (net != null && net > gross && !confirm('실정산액(' + net.toLocaleString() + '원)이 결제액(' + gross.toLocaleString() + '원)보다 큽니다. 그대로 저장할까요?')) return;
+            const FV = firebase.firestore.FieldValue;
+            const item = (!ex && rate == null && net == null) ? FV.delete() : {
+                excluded: ex ? true : FV.delete(),
+                feeRate: rate != null ? rate : FV.delete(),
+                netAmount: net != null ? net : FV.delete(),
+                updatedAt: FV.serverTimestamp(),
+            };
+            try {
+                await plFinRef('site_overrides').set({ items: { [id]: item }, updatedAt: FV.serverTimestamp() }, { merge: true });
+                plEdit = null;
+                renderMonthlyPL();
+            } catch (e) {
+                console.error(e);
+                alert('저장하지 못했습니다: ' + (e.code === 'permission-denied' ? plDeniedText : e.message));
+            }
+        }
+        async function plResetSite(id) {
+            if (!plOv[id]) { plEdit = null; renderMonthlyPL(); return; }
+            try {
+                const FV = firebase.firestore.FieldValue;
+                await plFinRef('site_overrides').set({ items: { [id]: FV.delete() }, updatedAt: FV.serverTimestamp() }, { merge: true });
+                plEdit = null;
+                renderMonthlyPL();
+            } catch (e) {
+                console.error(e);
+                alert('저장하지 못했습니다: ' + (e.code === 'permission-denied' ? plDeniedText : e.message));
+            }
+        }
+        function plSetRow(x) {
+            const v = x.x, ch = v.channel;
+            const badge = '<span class="pl-badge ' + (ch === 'monory_adj' ? 'monory' : ch) + '">' + (ch === 'naver' ? '네이버' : ch === 'spacecloud' ? '스클' : '모노리') + '</span>';
+            const other = v.settledDate && v.month !== String(v.settledDate).slice(0, 7);
+            const num = (n) => (typeof n === 'number' ? plSigned(n) : '<span class="pl-none">—</span>');
+            return '<tr class="pl-r">'
+                + '<td class="pl-r-ch">' + badge + '</td>'
+                + '<td class="pl-r-day">' + (v.settledDate ? plDayLabel(v.settledDate) : '-') + '<span class="pl-sub">정산일' + (other ? ' · ' + Number(v.month.slice(5)) + '월분' : '') + '</span></td>'
+                + '<td class="pl-r-memo">' + (ch === 'monory_adj' ? '<span class="pl-tag lead">조정</span>' : '') + escH(v.memo || '') + '</td>'
+                + '<td class="pl-r-gross">' + num(v.grossAmount) + '</td>'
+                + '<td class="pl-r-fee">' + num(v.feeAmount) + '</td>'
+                + '<td class="pl-r-net"><b>' + plSigned(Number(v.netAmount) || 0) + '</b></td>'
+                + '<td class="pl-r-act"><button type="button" class="pl-mini" onclick="psOpen(\'' + jsArg(x.id) + '\')">수정</button>'
+                + '<button type="button" class="pl-mini danger" onclick="psDelete(\'' + jsArg(x.id) + '\')">삭제</button></td>'
+                + '</tr>';
+        }
+
+        // ── 정산 내역 등록·수정 창 ──
+        let psEditId = null, psTabNow = 'one', psMonthTouched = false, psNetTouched = false;
+        let psParsed = [], psBad = [], psTotal = 0, psTimer = null;
+        const PS_DATE_RE = /^20\d{2}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+        const PS_MONTH_RE = /^20\d{2}-(0[1-9]|1[0-2])$/;
+        function psToday() { const n = new Date(); return plYm(n.getFullYear(), n.getMonth() + 1) + '-' + String(n.getDate()).padStart(2, '0'); }
+        function psMonthOptions(selected) {
+            const now = plNowYm();
+            const set = new Set();
+            for (let k = 3; k >= -24; k--) set.add(plYmAdd(now, k));
+            if (selected && PS_MONTH_RE.test(selected)) set.add(selected);
+            return Array.from(set).sort().reverse().map((ym) => '<option value="' + ym + '"' + (ym === selected ? ' selected' : '') + '>' + plYmLabel(ym) + '</option>').join('');
+        }
+        const psNote = {
+            naver: '네이버(네이버페이)에서 수수료를 떼고 실제로 들어온 정산금액을 넣어요.',
+            spacecloud: '스페이스클라우드에서 수수료를 떼고 실제로 들어온 정산금액을 넣어요.',
+            monory_adj: '파티 참가비·계좌이체·현금처럼 사이트 예약 밖에서 받은 모노리 매출, 또는 포트원 정산 차이(빼야 하면 앞에 −)를 넣어요.',
+        };
+
+        function psOpen(id) {
+            if (plSetState !== 'ok') {
+                alert(plSetState === 'denied' ? '정산 내역을 쓸 권한이 없습니다. ' + plDeniedText : '정산 내역을 아직 불러오지 못했습니다. 잠시 뒤 다시 눌러 주세요.');
+                return;
+            }
+            const v = id ? plSets.find((s) => s.id === id) : null;
+            if (id && !v) return;
+            psClose(true);
+            psEditId = v ? id : null;
+            psTabNow = 'one';
+            psMonthTouched = !!(v && v.settledDate && v.month !== String(v.settledDate).slice(0, 7));
+            psNetTouched = !!v;
+            psParsed = []; psBad = []; psTotal = 0;
+            const date = v && PS_DATE_RE.test(v.settledDate || '') ? v.settledDate : psToday();
+            const month = v ? v.month : date.slice(0, 7);
+            const ch = v ? v.channel : 'naver';
+            const numVal = (n) => (typeof n === 'number' ? plFmtSigned(n) : '');
+            const chOpts = Object.keys(PS_CH).map((k) => '<option value="' + k + '">' + PS_CH[k] + '</option>').join('');
+            const ov = document.createElement('div');
+            ov.className = 'ps-ov';
+            ov.id = 'ps-ov';
+            ov.innerHTML = '<div class="ps-box" role="dialog" aria-modal="true" aria-labelledby="ps-title" tabindex="-1">'
+                + '<div class="ps-head"><h3 id="ps-title">' + (v ? '정산 내역 수정' : '정산 내역 등록') + '</h3>'
+                + '<button type="button" class="ps-x" onclick="psClose()" aria-label="닫기"><i class="fa-solid fa-xmark"></i></button></div>'
+                + (v ? '' : '<div class="ps-tabs" role="tablist">'
+                    + '<button type="button" role="tab" id="ps-tab-one" class="on" aria-selected="true" onclick="psTab(\'one\')">한 건씩</button>'
+                    + '<button type="button" role="tab" id="ps-tab-bulk" aria-selected="false" onclick="psTab(\'bulk\')">여러 건 붙여넣기</button></div>')
+                + '<div class="ps-body">'
+                + '<div id="ps-one" class="ps-pane">'
+                +   '<div class="ps-label">채널</div>'
+                +   '<div class="ps-seg" role="radiogroup" aria-label="채널">' + Object.keys(PS_CH).map((k) => '<label class="' + k + '"><input type="radio" name="ps-ch" value="' + k + '"'
+                        + (k === ch ? ' checked' : '') + ' onchange="psChChange()"><span>' + PS_CH[k] + '</span></label>').join('') + '</div>'
+                +   '<div class="ps-note" id="ps-ch-note">' + psNote[ch] + '</div>'
+                +   '<div class="ps-grid2">'
+                +     '<label class="ps-field">정산일<input type="date" id="ps-date" value="' + escH(date) + '" onchange="psDateChange()"></label>'
+                +     '<label class="ps-field"><span class="ps-lab">귀속 월 <span class="ps-sub">순수익에 넣을 달</span></span><select id="ps-month" onchange="psMonthTouched=true">' + psMonthOptions(month) + '</select></label>'
+                +   '</div>'
+                +   '<div class="ps-grid3">'
+                +     '<label class="ps-field"><span class="ps-lab">결제총액 <span class="ps-sub">선택</span></span><input type="text" id="ps-gross" class="num" inputmode="numeric" value="' + numVal(v && v.grossAmount) + '" oninput="psAuto()" onblur="this.value=plFmtSigned(this.value)"></label>'
+                +     '<label class="ps-field"><span class="ps-lab">수수료 <span class="ps-sub">선택</span></span><input type="text" id="ps-fee" class="num" inputmode="numeric" value="' + numVal(v && v.feeAmount) + '" oninput="psAuto()" onblur="this.value=plFmtSigned(this.value)"></label>'
+                +     '<label class="ps-field ps-net"><span class="ps-lab">실정산액 <span class="ps-req">필수</span></span><input type="text" id="ps-net" class="num" inputmode="numeric" value="' + numVal(v && v.netAmount) + '" oninput="psNetTouched=this.value.trim()!==\'\'" onblur="this.value=plFmtSigned(this.value)"></label>'
+                +   '</div>'
+                +   '<label class="ps-field"><span class="ps-lab">메모 <span class="ps-sub">선택</span></span><input type="text" id="ps-memo" maxlength="200" value="' + escH(v ? v.memo || '' : '') + '" placeholder="예: 김수비 12/20 데이 · 12월 2주차 정산"></label>'
+                + '</div>'
+                + (v ? '' : '<div id="ps-bulk" class="ps-pane" hidden>'
+                    + '<div class="ps-grid2">'
+                    +   '<label class="ps-field">채널<select id="psb-ch" onchange="psParse()">' + chOpts + '</select></label>'
+                    +   '<label class="ps-field">귀속 월<select id="psb-month" onchange="psParse()"><option value="auto">각 줄 날짜의 달</option>' + psMonthOptions(null) + '</select></label>'
+                    + '</div>'
+                    + '<label class="ps-field"><span class="ps-lab">붙여넣기 <span class="ps-sub">한 줄에 한 건</span></span><textarea id="psb-text" rows="7" spellcheck="false" oninput="psParseSoon()" placeholder="'
+                    +   escH('2026-12-20  120,000\n12/21  결제 150,000  수수료 6,000  정산 144,000\n12월 22일  98,000  김수비 데이') + '"></textarea></label>'
+                    + '<div class="ps-note">금액이 하나면 실정산액, 둘이면 결제총액·실정산액, 셋 이상이면 처음 숫자를 결제총액, 마지막 숫자를 실정산액으로 읽어요. 주문번호처럼 긴 숫자·시간·전화번호·인원은 건너뛰고, 연도가 없으면 올해로 봐요(앞날이 되면 작년).</div>'
+                    + '<div id="psb-prev"></div>'
+                    + '</div>')
+                + '<div class="ps-err" id="ps-err" role="alert"></div>'
+                + '</div>'
+                + '<div class="ps-foot"><button type="button" class="pl-btn ghost" onclick="psClose()">취소</button>'
+                + '<button type="button" class="pl-btn" id="ps-save" onclick="psSave()">' + (v ? '저장' : '등록') + '</button></div>'
+                + '</div>';
+            document.body.appendChild(ov);
+            document.body.classList.add('ps-lock');
+            document.addEventListener('keydown', psKey);
+            const box = ov.querySelector('.ps-box');
+            if (box) box.focus();
+        }
+        function psKey(e) { if (e.key === 'Escape') { e.preventDefault(); psClose(); } }
+        function psVal(id) { const el = document.getElementById(id); return el ? String(el.value || '').trim() : ''; }
+        function psDirty() {
+            if (!document.getElementById('ps-ov')) return false;
+            if (psTabNow === 'bulk') return !!psVal('psb-text');
+            if (!psEditId) return !!(psVal('ps-gross') || psVal('ps-fee') || psVal('ps-net') || psVal('ps-memo'));
+            const v = plSets.find((s) => s.id === psEditId);
+            if (!v) return false;
+            const same = (a, b) => (a == null ? null : a) === (b == null ? null : b);
+            const ch = (document.querySelector('input[name="ps-ch"]:checked') || {}).value;
+            return ch !== v.channel || psVal('ps-date') !== (v.settledDate || '') || psVal('ps-month') !== v.month
+                || !same(plInt(psVal('ps-gross')), v.grossAmount) || !same(plInt(psVal('ps-fee')), v.feeAmount)
+                || !same(plInt(psVal('ps-net')), v.netAmount) || psVal('ps-memo') !== (v.memo || '');
+        }
+        function psClose(force) {
+            const ov = document.getElementById('ps-ov');
+            if (!ov) return;
+            if (!force && psDirty() && !confirm('입력한 내용을 버리고 닫을까요?')) return;
+            ov.remove();
+            document.body.classList.remove('ps-lock');
+            document.removeEventListener('keydown', psKey);
+            clearTimeout(psTimer);
+            psEditId = null; psParsed = []; psBad = []; psTotal = 0;
+        }
+        function psErr(s) { const el = document.getElementById('ps-err'); if (el) el.textContent = s || ''; }
+        function psTab(t) {
+            psTabNow = t === 'bulk' ? 'bulk' : 'one';
+            ['one', 'bulk'].forEach((k) => {
+                const pane = document.getElementById('ps-' + k), tab = document.getElementById('ps-tab-' + k);
+                if (pane) pane.hidden = k !== psTabNow;
+                if (tab) { tab.classList.toggle('on', k === psTabNow); tab.setAttribute('aria-selected', String(k === psTabNow)); }
+            });
+            psErr('');
+            const btn = document.getElementById('ps-save');
+            if (psTabNow === 'bulk') { psParse(); const ta = document.getElementById('psb-text'); if (ta && !ta.value) ta.focus(); }
+            else if (btn) { btn.disabled = false; btn.textContent = psEditId ? '저장' : '등록'; }
+        }
+        function psChChange() {
+            const ch = (document.querySelector('input[name="ps-ch"]:checked') || {}).value;
+            const el = document.getElementById('ps-ch-note');
+            if (el) el.textContent = psNote[ch] || '';
+        }
+        function psDateChange() {
+            if (psMonthTouched) return;
+            const d = psVal('ps-date'), sel = document.getElementById('ps-month');
+            if (!PS_DATE_RE.test(d) || !sel) return;
+            const ym = d.slice(0, 7);
+            if (!sel.querySelector('option[value="' + ym + '"]')) sel.innerHTML = psMonthOptions(ym);
+            sel.value = ym;
+        }
+        function psAuto() {
+            if (psNetTouched) return;
+            const g = plInt(psVal('ps-gross')), f = plInt(psVal('ps-fee'));
+            const el = document.getElementById('ps-net');
+            if (el) el.value = g != null && f != null ? plFmtSigned(g - Math.abs(f)) : '';
+        }
+
+        async function psSave() {
+            if (psTabNow === 'bulk') return psBulkSave();
+            psErr('');
+            const ch = (document.querySelector('input[name="ps-ch"]:checked') || {}).value;
+            const date = psVal('ps-date'), month = psVal('ps-month'), memo = psVal('ps-memo');
+            let gross = plInt(psVal('ps-gross')), fee = plInt(psVal('ps-fee')), net = plInt(psVal('ps-net'));
+            if (fee != null) fee = Math.abs(fee);
+            if (net == null && gross != null && fee != null) net = gross - fee;
+            if (!PS_CH[ch]) return psErr('채널을 골라 주세요.');
+            if (!PS_DATE_RE.test(date)) return psErr('정산일을 넣어 주세요.');
+            if (!PS_MONTH_RE.test(month)) return psErr('귀속 월을 골라 주세요.');
+            if (net == null) return psErr('실정산액을 넣어 주세요. (결제총액과 수수료를 넣으면 자동으로 계산돼요)');
+            if (gross != null && gross < 0) return psErr('결제총액은 0 이상으로 넣어 주세요.');
+            if (gross != null && fee == null) fee = gross - net;
+            if ([gross, fee, net].some((n) => n != null && Math.abs(n) > 100000000)) return psErr('금액이 너무 큽니다. 다시 확인해 주세요.');
+            if (memo.length > 200) return psErr('메모는 200자까지 쓸 수 있어요.');
+            const dup = plSets.find((s) => s.id !== psEditId && s.channel === ch && s.settledDate === date && Number(s.netAmount) === net);
+            if (dup && !confirm('같은 날짜·같은 실정산액의 ' + PS_CH[ch] + ' 정산이 이미 있습니다. 그래도 저장할까요?')) return;
+            const FV = firebase.firestore.FieldValue;
+            const data = { channel: ch, month, settledDate: date, grossAmount: gross, feeAmount: fee, netAmount: net, memo, updatedAt: FV.serverTimestamp() };
+            const btn = document.getElementById('ps-save');
+            if (btn) btn.disabled = true;
+            try {
+                const col = firebase.firestore().collection('channel_settlements');
+                if (psEditId) await col.doc(psEditId).update(data);
+                else await col.add(Object.assign({ createdAt: FV.serverTimestamp() }, data));
+                psClose(true);
+            } catch (e) {
+                console.error(e);
+                psErr('저장하지 못했습니다: ' + (e.code === 'permission-denied' ? plDeniedText : e.message));
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        async function psDelete(id) {
+            const v = plSets.find((s) => s.id === id);
+            if (!v) return;
+            if (!confirm((PS_CH[v.channel] || '') + ' ' + (v.settledDate || '') + ' 실정산액 ' + plSigned(Number(v.netAmount) || 0) + ' 정산 내역을 지울까요? 되돌릴 수 없습니다.')) return;
+            try {
+                await firebase.firestore().collection('channel_settlements').doc(id).delete();
+            } catch (e) {
+                console.error(e);
+                alert('지우지 못했습니다: ' + (e.code === 'permission-denied' ? plDeniedText : e.message));
+            }
+        }
+
+        const PS_LABEL_WORDS = ['결제', '결제액', '결제금액', '결제총액', '총액', '판매', '판매금액', '수수료', '정산', '정산액', '정산금액',
+            '실정산', '실정산액', '정산예정', '정산예정액', '입금', '입금액', '금액', '합계', '정산일', '결제일', '입금일', '날짜'];
+        // 붙여넣은 한 줄에서 날짜·금액·메모를 읽는다. 못 읽으면 null
+        function psParseLine(line, today) {
+            let t = ' ' + String(line).replace(/ /g, ' ').replace(/[\t|]/g, '  ') + ' ';
+            t = t.replace(/01[016789][-\s.]?\d{3,4}[-\s.]?\d{4}/g, ' ')          // 전화번호
+                .replace(/\d{1,2}\s*:\s*\d{2}(\s*:\s*\d{2})?/g, ' ');             // 시각
+            let y = null, mo = null, d = null;
+            const pats = [
+                [/(^|[^\d])(20\d{2})\s*[.\-\/년]\s*(\d{1,2})\s*[.\-\/월]\s*(\d{1,2})(?!\d)\s*(일|\.)?/, true],  // 2026-12-20 · 2026.12.20 · 2026년 12월 20일
+                [/(^|[^\d,.])(\d{2})\s*[.\-\/]\s*(\d{1,2})\s*[.\-\/]\s*(\d{1,2})(?![\d,])/, true],              // 26.12.20
+                [/(^|[^\d])(\d{1,2})\s*월\s*(\d{1,2})\s*일/, false],                                         // 12월 20일
+                [/(^|[^\d,.\-])(\d{1,2})\s*[.\/]\s*(\d{1,2})(?![\d,]|\s*%|\s*[.\/]\s*\d)/, false],             // 12/20 · 12.20
+            ];
+            for (let i = 0; i < pats.length && mo == null; i++) {
+                const m = t.match(pats[i][0]);
+                if (!m) continue;
+                let yy, mm, dd;
+                if (pats[i][1]) { yy = Number(m[2]); mm = Number(m[3]); dd = Number(m[4]); if (yy < 100) yy += 2000; }
+                else { yy = null; mm = Number(m[2]); dd = Number(m[3]); }
+                if (mm < 1 || mm > 12 || dd < 1 || dd > 31) continue;
+                if (yy == null) {
+                    yy = today.getFullYear();
+                    if (new Date(yy, mm - 1, dd) > new Date(today.getFullYear(), today.getMonth(), today.getDate() + 31)) yy -= 1;
+                }
+                const dt = new Date(yy, mm - 1, dd);
+                if (dt.getMonth() !== mm - 1 || dt.getDate() !== dd) continue;
+                y = yy; mo = mm; d = dd;
+                t = t.replace(m[0], m[1] + ' ');
+            }
+            if (mo == null) return null;
+            t = t.replace(/[-−]?\d+(\.\d+)?\s*%/g, ' ')                             // 비율
+                .replace(/\d+\s*(명|인|건|시간|시|분|박|개|회|차|주차)/g, ' ');       // 인원·시간 등
+            const amts = [];
+            t = t.replace(/([-−]?)(\d{1,3}(?:,\d{3})+|\d+)(\s*원)?/g, (all, sign, num, won) => {
+                const digits = num.replace(/,/g, '');
+                if (num.indexOf(',') < 0 && digits.length >= 9) return ' ';   // 주문번호 등 긴 숫자
+                const n = Number(digits);
+                if (n < 100 && !won) return ' ';
+                amts.push(sign ? -n : n);
+                return ' ';
+            });
+            if (!amts.length) return null;
+            let gross = null, fee = null, net;
+            if (amts.length === 1) {
+                net = amts[0];
+            } else if (amts.length === 2) {
+                let a = amts[0], b = amts[1];
+                if (b < 0) { gross = a; fee = -b; net = a + b; }
+                else {
+                    if (b > a) { const k = a; a = b; b = k; }
+                    gross = a;
+                    if (b < a * 0.5) { fee = b; net = a - b; } else { net = b; fee = a - b; }
+                }
+            } else {
+                // 셋 이상: 가장 큰 금액 = 결제총액, 그 나머지 중 결제총액의 절반 이상인 마지막 금액 = 실정산액
+                //  (없으면 나머지를 모두 수수료로 보고 뺀다)
+                const gi = amts.indexOf(Math.max.apply(null, amts));
+                gross = amts[gi];
+                const rest = amts.filter((n, i) => i !== gi);
+                const cand = rest.filter((n) => n > 0 && n >= gross * 0.5 && n <= gross);
+                net = cand.length ? cand[cand.length - 1] : gross - rest.reduce((s, n) => s + Math.abs(n), 0);
+                fee = gross - net;
+            }
+            let memo = t.replace(/₩/g, ' ').replace(/(^|\s)원(?=\s|$)/g, ' ')
+                .replace(/\(\s*[월화수목금토일](요일)?\s*\)/g, ' ')            // (수) 같은 요일
+                .replace(/(^|\s)[~\-−–·\/,.:()\[\]]+(?=\s|$)/g, ' ')          // 시각·번호를 빼고 남은 ~ - · 같은 기호
+                .replace(/\s+/g, ' ').trim().slice(0, 200);
+            // 남은 글자가 '결제 수수료 정산' 같은 항목 이름뿐이면 메모로 쓰지 않는다
+            if (memo && memo.split(' ').every((w) => PS_LABEL_WORDS.indexOf(w) >= 0)) memo = '';
+            return { date: plYm(y, mo) + '-' + String(d).padStart(2, '0'), gross, fee, net, memo };
+        }
+        function psParseSoon() { clearTimeout(psTimer); psTimer = setTimeout(psParse, 250); }
+        function psParse() {
+            const ta = document.getElementById('psb-text');
+            if (!ta) return;
+            const ch = psVal('psb-ch'), fixed = psVal('psb-month') || 'auto';
+            const lines = ta.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+            const today = new Date();
+            psParsed = []; psBad = []; psTotal = lines.length;
+            lines.forEach((line) => {
+                const p = psParseLine(line, today);
+                if (!p) { psBad.push(line); return; }
+                p.month = fixed === 'auto' ? p.date.slice(0, 7) : fixed;
+                p.dup = plSets.some((s) => s.channel === ch && s.settledDate === p.date && Number(s.netAmount) === p.net);
+                p.on = !p.dup;
+                psParsed.push(p);
+            });
+            psRenderPrev();
+        }
+        function psToggle(i, on) { if (psParsed[i]) psParsed[i].on = on; psRenderPrev(); }
+        function psRenderPrev() {
+            const box = document.getElementById('psb-prev');
+            if (!box) return;
+            if (!psTotal) { box.innerHTML = ''; psSyncBulkBtn(); return; }
+            const rows = psParsed.map((p, i) => '<tr class="' + (p.on ? '' : 'off') + '">'
+                + '<td><input type="checkbox"' + (p.on ? ' checked' : '') + ' onchange="psToggle(' + i + ', this.checked)" aria-label="' + p.date + ' 등록할지"></td>'
+                + '<td>' + plDayLabel(p.date) + (p.month !== p.date.slice(0, 7) ? '<span class="pl-sub">' + Number(p.month.slice(5)) + '월분</span>' : '') + '</td>'
+                + '<td class="num">' + (p.gross != null ? plSigned(p.gross) : '—') + '</td>'
+                + '<td class="num">' + (p.fee != null ? plSigned(p.fee) : '—') + '</td>'
+                + '<td class="num"><b>' + plSigned(p.net) + '</b></td>'
+                + '<td class="memo">' + (p.dup ? '<span class="pl-tag ex lead">이미 있음</span>' : '') + escH(p.memo) + '</td></tr>').join('');
+            const on = psParsed.filter((p) => p.on);
+            box.innerHTML = (psParsed.length
+                    ? '<div class="ps-prev-head">읽은 ' + psParsed.length + '건 중 ' + on.length + '건 등록 · 실정산액 합계 <b>' + plSigned(on.reduce((t, p) => t + p.net, 0)) + '</b></div>'
+                      + '<div class="ps-prev-wrap"><table class="ps-prev"><thead><tr><th><span class="sr-only">등록</span></th><th>날짜</th><th class="num">결제총액</th><th class="num">수수료</th><th class="num">실정산액</th><th>메모</th></tr></thead><tbody>'
+                      + rows + '</tbody></table></div>'
+                    : '')
+                + (psBad.length ? '<div class="ps-bad">날짜나 금액을 못 읽은 줄 ' + psBad.length + '개는 뺐어요: '
+                    + psBad.slice(0, 3).map((s) => '“' + escH(s.length > 30 ? s.slice(0, 30) + '…' : s) + '”').join(', ') + (psBad.length > 3 ? ' 외' : '') + '</div>' : '');
+            psSyncBulkBtn();
+        }
+        function psSyncBulkBtn() {
+            const btn = document.getElementById('ps-save');
+            if (!btn || psTabNow !== 'bulk') return;
+            const n = psParsed.filter((p) => p.on).length;
+            btn.textContent = n ? n + '건 등록' : '등록';
+            btn.disabled = !n;
+        }
+        async function psBulkSave() {
+            psErr('');
+            const ch = psVal('psb-ch');
+            const items = psParsed.filter((p) => p.on);
+            if (!items.length || !PS_CH[ch]) return;
+            const bad = items.filter((p) => !PS_DATE_RE.test(p.date) || !PS_MONTH_RE.test(p.month) || Math.abs(p.net) > 100000000
+                || (p.gross != null && (p.gross < 0 || p.gross > 100000000)) || (p.fee != null && Math.abs(p.fee) > 100000000));
+            if (bad.length) return psErr('날짜나 금액이 범위를 벗어난 줄이 있습니다: ' + bad.slice(0, 3).map((p) => p.date + ' ' + p.net.toLocaleString()).join(', '));
+            const db = firebase.firestore(), FV = firebase.firestore.FieldValue;
+            const btn = document.getElementById('ps-save');
+            if (btn) btn.disabled = true;
+            try {
+                for (let i = 0; i < items.length; i += 400) {
+                    const batch = db.batch();
+                    items.slice(i, i + 400).forEach((p) => {
+                        batch.set(db.collection('channel_settlements').doc(), {
+                            channel: ch, month: p.month, settledDate: p.date, grossAmount: p.gross, feeAmount: p.fee, netAmount: p.net,
+                            memo: p.memo || '', createdAt: FV.serverTimestamp(), updatedAt: FV.serverTimestamp(),
+                        });
+                    });
+                    await batch.commit();
+                    items.slice(i, i + 400).forEach((p) => { p.on = false; p.dup = true; }); // 다시 눌러도 두 번 들어가지 않게
+                }
+                psClose(true);
+            } catch (e) {
+                console.error(e);
+                psRenderPrev();
+                psErr('저장하지 못했습니다: ' + (e.code === 'permission-denied' ? plDeniedText : e.message));
+                if (btn) btn.disabled = false;
+            }
+        }
+        // ── 채널별 순수익 끝 ────────────────────────────────────────
+
         // 예약 관리: 이용 날짜(예약 일자)의 달로 골라 보기. 'all' 이면 전체
         let resMonth = 'all';
         function resYm(dateStr) {
@@ -3583,10 +4558,10 @@
 
             if (reservationsUnsubscribe) { reservationsUnsubscribe(); reservationsUnsubscribe = null; }
 
-            tbody.innerHTML = '<tr><td colspan="11" style="text-align:center;padding:40px;color:var(--text-secondary);"><i class="fa-solid fa-circle-notch fa-spin" style="margin-right:8px;"></i>실시간 연결 중...</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="12" style="text-align:center;padding:40px;color:var(--text-secondary);"><i class="fa-solid fa-circle-notch fa-spin" style="margin-right:8px;"></i>실시간 연결 중...</td></tr>';
 
             if (typeof firebase === 'undefined') {
-                tbody.innerHTML = '<tr><td colspan="11" style="text-align:center;padding:40px;color:#ef4444;">Firebase SDK를 로드하지 못했습니다.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="12" style="text-align:center;padding:40px;color:#ef4444;">Firebase SDK를 로드하지 못했습니다.</td></tr>';
                 return;
             }
 
@@ -3597,6 +4572,11 @@
                 .onSnapshot(function(snapshot) {
                     if (countEl) countEl.textContent = '(총 ' + snapshot.size + '건)';
                     document.getElementById('res-firestore-notice').style.display = 'none';
+
+                    // 예약 상세정보 화면이 같은 자료를 쓰도록 받아 둔다 (열려 있으면 바뀐 내용으로 다시 그림)
+                    resDocs.clear();
+                    snapshot.forEach((d) => resDocs.set(d.id, d.data()));
+                    if (rdId) rdRender();
 
                     // 대시보드 최근 5건도 동시 업데이트
                     const dashTbody = document.getElementById('dash-reservations-tbody');
@@ -3635,7 +4615,7 @@
                     if (snapshot.empty) {
                         const mf = document.getElementById('res-month-filter');
                         if (mf) mf.innerHTML = '';
-                        tbody.innerHTML = '<tr><td colspan="11" style="text-align:center;padding:60px;color:var(--text-secondary);"><i class="fa-regular fa-calendar-xmark" style="font-size:2.5rem;opacity:0.2;display:block;margin-bottom:16px;"></i>아직 예약이 없습니다.<br><small style="font-size:0.85rem;margin-top:8px;display:block;opacity:0.6;">첫 번째 예약을 기다리고 있어요!</small></td></tr>';
+                        tbody.innerHTML = '<tr><td colspan="12" style="text-align:center;padding:60px;color:var(--text-secondary);"><i class="fa-regular fa-calendar-xmark" style="font-size:2.5rem;opacity:0.2;display:block;margin-bottom:16px;"></i>아직 예약이 없습니다.<br><small style="font-size:0.85rem;margin-top:8px;display:block;opacity:0.6;">첫 번째 예약을 기다리고 있어요!</small></td></tr>';
                         return;
                     }
 
@@ -3680,6 +4660,7 @@
 
                         const row = document.createElement('tr');
                         row.dataset.ym = resYm(r.date);
+                        row.dataset.id = docId;
                         if (status === 'cancelled') row.style.opacity = '0.55';
                         if (status === 'completed') row.style.background = 'rgba(34,197,94,0.04)';
                         row.innerHTML = `
@@ -3700,6 +4681,7 @@
                             <td class="rc-amt" style="color:var(--accent-gold);font-weight:700;font-size:0.95rem;white-space:nowrap;">${r.totalAmount ? r.totalAmount.toLocaleString()+'원' : '-'}${(r.partialRefund && r.refundAmount > 0 && status !== 'cancelled') ? `<div style="font-size:0.74rem;font-weight:500;color:var(--text-secondary);margin-top:2px;">실결제 ${Math.max(0, (r.totalAmount||0) - r.refundAmount).toLocaleString()}원</div>` : ''}</td>
                             <td class="rc-dt" style="font-size:0.82rem;color:var(--text-secondary);">${fmtDt(createdAt)}</td>
                             <td class="rc-act">${actionBtns}</td>
+                            <td class="rc-go"><button type="button" class="rc-go-btn" onclick="openResDetail('${jsArg(docId)}')" title="예약 상세정보" aria-label="${escH(r.guestName||'예약')} 예약 상세정보 보기"><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button></td>
                         `;
                         tbody.appendChild(row);
 
@@ -3707,13 +4689,14 @@
                         const detail = document.createElement('tr');
                         detail.className = 'res-detail';
                         detail.dataset.ym = row.dataset.ym;
+                        detail.dataset.id = docId;
                         if (status === 'cancelled') detail.style.opacity = '0.55';
                         if (status === 'completed') detail.style.background = 'rgba(34,197,94,0.04)';
                         const lab = t => `<b style="color:var(--accent-gold);margin-right:4px;">${t}</b>`;
                         const esc = escH;
                         detail.innerHTML = `
                             <td class="rc-num"></td>
-                            <td class="rc-more" colspan="10" style="padding-top:0;font-size:0.84rem;color:var(--text-secondary);line-height:1.7;">
+                            <td class="rc-more" colspan="11" style="padding-top:0;font-size:0.84rem;color:var(--text-secondary);line-height:1.7;">
                                 <div>${lab('유형')}${typeLabel}${r.reviewPromise ? ` <span style="margin-left:10px;">${lab('리뷰약속')}있음</span>` : ''}${(r.optPartition || r.optCleaning) ? ` <span style="margin-left:10px;">${lab('옵션')}${[r.optPartition ? '파티션 사용' : '', r.optCleaning ? '청소 대행' : ''].filter(Boolean).join(', ')}</span>` : ''}${r.usagePurpose ? ` <span style="margin-left:10px;">${lab('용도')}${esc(r.usagePurpose)}</span>` : ''}${Array.isArray(r.visitSource) && r.visitSource.length ? ` <span style="margin-left:10px;">${lab('경로')}${r.visitSource.map(esc).join(', ')}</span>` : ''}</div>
                                 <div>${lab('요청사항')}${requests ? `<span style="white-space:pre-wrap;">${esc(requests)}</span>` : '<span style="opacity:0.4;">없음</span>'}</div>
                                 ${r.optCleaning
@@ -3733,9 +4716,323 @@
                 function(e) {
                     console.error('Firestore 예약 실시간 연결 실패:', e);
                     document.getElementById('res-firestore-notice').style.display = 'block';
-                    tbody.innerHTML = '<tr><td colspan="11" style="text-align:center;padding:40px;color:#ef4444;">Firestore에서 데이터를 불러오지 못했습니다.<br><small style="opacity:0.7;">' + e.message + '</small></td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="12" style="text-align:center;padding:40px;color:#ef4444;">Firestore에서 데이터를 불러오지 못했습니다.<br><small style="opacity:0.7;">' + e.message + '</small></td></tr>';
                 });
         }
+
+        // ── 예약 상세정보 ───────────────────────────────────────────
+        // 네이버 스마트플레이스 예약자관리처럼, 목록에서 이름 옆 화살표(›)를 누르면 예약 하나의 모든 정보를 한 화면에 보여 준다 (2026-12-18).
+        //  - 예약 자료는 목록이 실시간으로 받아 둔 것(resDocs)을 그대로 쓴다. 상태가 바뀌면 상세 화면도 바로 바뀐다.
+        //  - 직원메모는 고객 본인도 읽을 수 있는 예약 문서에 넣지 않고, 관리자만 읽는 reservation_memos/{예약 ID} 에 저장한다.
+        //  - PC 에서는 오른쪽에서 열리고, 휴대폰에서는 화면 전체를 덮으며 뒤로 가기(제스처)로 닫힌다.
+        const resDocs = new Map();
+        const rdMembers = new Map();
+        let rdId = null, rdPushed = false, rdCustOpen = false, rdMemoDirty = false, rdMemoSaved = '';
+        const rdNone = '<span class="rd-sub">없음</span>';
+
+        function rdStatus(r) {
+            if (r.status === 'paid' && r.approvalStatus === 'pending') return { key: 'pending', label: '승인대기' };
+            if (r.status === 'paid') return { key: 'paid', label: '결제완료' };
+            if (r.status === 'completed') return { key: 'completed', label: '이용완료' };
+            if (r.status === 'cancelled') return { key: 'cancelled', label: r.rejected ? '거절됨' : '취소됨' };
+            return { key: 'pending', label: '미확인' };
+        }
+        function rdWon(n) { return (Number(n) || 0).toLocaleString() + '원'; }
+        // "26.12.20 (일)" · "2026년 12월 20일" → "2026. 12. 20.(일)"
+        function rdDate(s) {
+            const m = String(s || '').match(/(\d{4}|\d{2})\s*[년.\-\/]\s*(\d{1,2})\s*[월.\-\/]\s*(\d{1,2})/);
+            if (!m) return escH(s || '-');
+            const y = m[1].length === 2 ? '20' + m[1] : m[1];
+            const dow = '일월화수목금토'[new Date(Number(y), Number(m[2]) - 1, Number(m[3])).getDay()];
+            return `${y}. ${Number(m[2])}. ${Number(m[3])}.(${dow})`;
+        }
+        // 시각 → "2026. 12. 4.(금) 오후 11:26"
+        function rdTs(t) {
+            const d = t && t.toDate ? t.toDate() : (t instanceof Date ? t : null);
+            if (!d || isNaN(d.getTime())) return '';
+            const h = d.getHours();
+            return `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}.(${'일월화수목금토'[d.getDay()]}) ${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}`;
+        }
+        function rdHour(h) { const n = Number(h); return n >= 24 ? `익일 ${n - 24}시` : `${n}시`; }
+        function rdRow(label, value, cls) { return `<div class="rd-row${cls ? ' ' + cls : ''}"><dt>${label}</dt><dd>${value}</dd></div>`; }
+
+        // 같은 고객의 예약: 카카오 회원번호로 찾고, 없으면 전화번호로 찾는다 (resDocs 는 최근 예약이 먼저)
+        function rdSameCustomer(r) {
+            const ku = r.kakaoUid != null ? String(r.kakaoUid) : '';
+            const ph = String(r.phone || '').replace(/\D/g, '');
+            const out = [];
+            resDocs.forEach((x, id) => {
+                if (ku ? String(x.kakaoUid) === ku : (ph && String(x.phone || '').replace(/\D/g, '') === ph)) out.push([id, x]);
+            });
+            return out;
+        }
+        // 회원 정보(이메일)는 members/{카카오 회원번호} 에서 한 번만 불러와 둔다
+        function rdMember(r) {
+            const ku = r.kakaoUid != null ? String(r.kakaoUid) : '';
+            if (!ku) return {};
+            if (!rdMembers.has(ku)) {
+                rdMembers.set(ku, { loading: true });
+                firebase.firestore().collection('members').doc(ku).get()
+                    .then((d) => { rdMembers.set(ku, d.exists ? d.data() : {}); if (rdId) rdRender(); })
+                    .catch(() => { rdMembers.set(ku, {}); if (rdId) rdRender(); });
+            }
+            return rdMembers.get(ku);
+        }
+
+        function rdRender() {
+            const main = document.getElementById('rd-main');
+            if (!main || !rdId) return;
+            const hist = document.getElementById('rd-hist');
+            const foot = document.getElementById('rd-foot');
+            const r = resDocs.get(rdId);
+            if (!r) {
+                main.innerHTML = '<p class="rd-empty">이 예약을 찾을 수 없습니다.<br>삭제되었거나 목록을 다시 불러오는 중입니다.</p>';
+                hist.innerHTML = ''; foot.innerHTML = '';
+                return;
+            }
+            const id = rdId, e = escH;
+            const st = rdStatus(r);
+            const same = rdSameCustomer(r);
+            const done = same.filter(([, x]) => x.status === 'completed').length;
+            const mem = rdMember(r);
+            const phone = String(r.phone || ''), digits = phone.replace(/\D/g, '');
+            const total = Number(r.totalAmount) || 0, refund = Number(r.refundAmount) || 0;
+            const time = (r.startTime != null && r.endTime != null) ? [r.startTime, r.endTime]
+                       : (r.pkgStart != null && r.pkgEnd != null) ? [r.pkgStart, r.pkgEnd] : null;
+            const hours = r.totalHours || (time ? time[1] - time[0] : 0);
+            const opts = [r.optPartition ? '파티션 사용' : '', r.optCleaning ? '청소 대행' : '', r.reviewPromise ? '리뷰 작성 약속' : ''].filter(Boolean);
+            const coupon = r.usedCoupon && r.usedCoupon.discount > 0 ? r.usedCoupon : null;
+            const isFree = String(r.impUid || '').startsWith('FREE-');
+            const partial = r.partialRefund && refund > 0 && st.key !== 'cancelled';
+            const payLabel = st.key === 'cancelled' ? (refund > 0 ? '취소 · 환불' : '취소') : (partial ? '부분 환불' : '결제완료');
+            const included = r.optionsAmount > 0 || coupon || r.pointUsed > 0;
+
+            main.innerHTML = `
+                <div class="rd-top">
+                    <div class="rd-circle rd-c-${st.key}">${st.label}</div>
+                    <div class="rd-who">
+                        <div class="rd-name">${e(r.guestName || '-')}</div>
+                        <button type="button" class="rd-done" onclick="rdToggleCust()" aria-expanded="${rdCustOpen}">완료 ${done} <i class="fa-solid fa-chevron-${rdCustOpen ? 'up' : 'right'}" aria-hidden="true"></i></button>
+                    </div>
+                </div>
+                ${rdCustOpen ? rdCustList(same, id) : ''}
+                <dl class="rd-rows">
+                    ${rdRow('예약자', e(r.guestName || '-') + (r.kakaoName && r.kakaoName !== r.guestName ? ` <span class="rd-sub">(카카오 ${e(r.kakaoName)})</span>` : ''))}
+                    ${rdRow('전화번호', phone ? e(phone) : '-')}
+                    ${rdRow('예약번호', e(String(r.merchantUid || '-').replace('MNRY-', '')))}
+                    ${rdRow('예약유형', r.bookingType === 'corporate' ? '기업' + (r.companyName ? ' · ' + e(r.companyName) : '') : '개인')}
+                    ${rdRow('이메일', mem.loading ? '<span class="rd-sub">불러오는 중…</span>' : (mem.email ? e(mem.email) : '-'))}
+                </dl>
+                ${digits ? `<div class="rd-contact">
+                    <a class="rd-btn" href="sms:${digits}"><i class="fa-solid fa-comment-sms" aria-hidden="true"></i>문자 보내기</a>
+                    <a class="rd-btn" href="tel:${digits}"><i class="fa-solid fa-phone" aria-hidden="true"></i>전화 걸기</a>
+                </div>` : ''}
+
+                <section class="rd-sec"><h4>예약내역</h4><dl>
+                    ${rdRow('예약', e(r.packageName || '-'), 'rd-hl')}
+                    ${rdRow('이용일', rdDate(r.date), 'rd-hl')}
+                    ${time ? rdRow('이용 시간', `${rdHour(time[0])}~${rdHour(time[1])}${hours ? ` (${hours}시간)` : ''}`) : ''}
+                    ${rdRow('인원', (r.guestCount ? r.guestCount + '명' : '-') + (r.baseGuests ? ` <span class="rd-sub">(기본 ${r.baseGuests}명)</span>` : ''))}
+                    ${rdRow('옵션', opts.length ? opts.join('<br>') : rdNone)}
+                    ${rdRow('유입경로', Array.isArray(r.visitSource) && r.visitSource.length ? r.visitSource.map(e).join(', ') : '-')}
+                </dl></section>
+
+                <section class="rd-sec"><h4>예약자입력정보</h4>
+                    <div class="rd-qa"><div class="rd-q">사용 용도</div><div class="rd-a">${r.usagePurpose ? e(r.usagePurpose) : rdNone}</div></div>
+                    <div class="rd-qa"><div class="rd-q">요청사항</div><div class="rd-a rd-pre">${r.requests && String(r.requests).trim() ? e(r.requests) : rdNone}</div></div>
+                </section>
+
+                <section class="rd-sec"><h4>청소 보증금</h4>${rdDeposit(id, r, st)}</section>
+
+                <section class="rd-sec"><h4>결제정보</h4><dl>
+                    ${rdRow('결제상태', `<span class="rd-pay rd-t-${st.key === 'cancelled' ? 'cancelled' : (partial ? 'pending' : 'paid')}">${payLabel}</span>`)}
+                    ${rdRow('결제번호', isFree ? '무료 예약 <span class="rd-sub">(포인트·쿠폰으로 전액)</span>' : (r.impUid ? e(r.impUid) : '-'))}
+                    ${rdRow('결제금액', `<b class="rd-amt">${rdWon(total)}</b>`)}
+                    ${r.optionsAmount > 0 ? rdRow('└ 옵션', '+' + rdWon(r.optionsAmount), 'rd-subrow') : ''}
+                    ${coupon ? rdRow('└ 쿠폰', `−${rdWon(coupon.discount)} <span class="rd-sub">${e(coupon.name || '')}</span>`, 'rd-subrow') : ''}
+                    ${r.pointUsed > 0 ? rdRow('└ 포인트', `−${Number(r.pointUsed).toLocaleString()}P`, 'rd-subrow') : ''}
+                    ${refund > 0 ? rdRow(st.key === 'cancelled' ? '환불' : '부분 환불', `−${rdWon(refund)}${r.refundRate ? ` <span class="rd-sub">(${Number(r.refundRate)}%)</span>` : ''}`) : ''}
+                    ${partial ? rdRow('실결제', rdWon(Math.max(0, total - refund))) : ''}
+                    ${r.pointsEarned > 0 ? rdRow('적립 포인트', `+${Number(r.pointsEarned).toLocaleString()}P${r.pointsClawed ? ` <span class="rd-sub">(−${Number(r.pointsClawed).toLocaleString()}P 회수)</span>` : ''}`) : ''}
+                </dl>${included ? '<p class="rd-note">└ 표시는 결제금액에 이미 반영된 내역입니다.</p>' : ''}</section>`;
+
+            hist.innerHTML = `<section class="rd-sec"><h4>진행이력</h4>${rdHistory(r, refund)}</section>`;
+            foot.innerHTML = rdActions(id, r, st);
+        }
+
+        // 이 고객의 다른 예약 (완료 N 을 누르면 펼침). 누르면 그 예약의 상세로 넘어간다
+        function rdCustList(same, cur) {
+            const done = same.filter(([, x]) => x.status === 'completed').length;
+            return `<div class="rd-cust"><div class="rd-cust-h">이 고객의 예약 ${same.length}건 · 이용완료 ${done}건</div>`
+                + same.map(([id, x]) => {
+                    const s = rdStatus(x);
+                    return `<button type="button" class="rd-cust-row${id === cur ? ' on' : ''}" onclick="openResDetail('${jsArg(id)}')"><span class="rd-cust-date">${rdDate(x.date)}</span><span class="rd-cust-pkg">${escH(String(x.packageName || '-').replace(/\s*\(.*\)\s*$/, ''))}</span><span class="rd-t-${s.key}">${s.label}</span></button>`;
+                }).join('') + '</div>';
+        }
+        function rdToggleCust() { rdCustOpen = !rdCustOpen; rdRender(); }
+
+        // 청소 보증금: 목록 아래 줄과 같은 버튼(입금 확인·환급 계좌 보기·환급 완료)을 그대로 쓴다
+        function rdDeposit(id, r, st) {
+            if (r.optCleaning) return '<p class="rd-note">청소 대행으로 결제한 예약이라 보증금이 없습니다.</p>';
+            const name = jsArg(r.guestName);
+            const line = depositLine(id, r);
+            const head = line ? `<div class="rd-dep">${line}</div>`
+                : `<p class="rd-note">${st.key === 'pending' ? '승인하면 인원에 맞는 보증금 입금 안내 문자가 나갑니다.' : '보증금 입금 기록이 없습니다.'}</p>`;
+            const tail = r.depositRefunded
+                ? `<p class="rd-ok"><i class="fa-solid fa-circle-check" aria-hidden="true"></i> 보증금 환급 완료${r.depositRefundedAt ? ' · ' + rdTs(r.depositRefundedAt) : ''}</p>`
+                : `<div class="rd-inline">
+                    <button type="button" class="rd-mini" onclick="showRefundAccount('${id}','${name}')">환급 계좌 보기</button>
+                    <button type="button" class="rd-mini ok" onclick="markDepositRefunded('${id}','${name}')">환급 완료 (계좌 삭제)</button>
+                  </div>`;
+            return head + tail;
+        }
+
+        // 진행이력: 예약에 남은 시각들을 최근 것부터 보여 준다
+        function rdHistory(r, refund) {
+            const ev = [];
+            const add = (label, at, note) => ev.push({ label, d: at && at.toDate ? at.toDate() : null, note: note || '' });
+            add('신청·결제', r.createdAt);
+            if (r.approvedAt) add('승인', r.approvedAt);
+            if (r.confirmSmsSentAt) add('승인 문자 발송', r.confirmSmsSentAt);
+            if (r.depositPaidAt) add('보증금 입금 확인', r.depositPaidAt, r.depositAmount ? rdWon(r.depositAmount) : '');
+            if (r.reminderSentAt) add('전날 안내 문자', r.reminderSentAt);
+            if (r.status === 'completed') add('이용완료', r.updatedAt);
+            if (r.status === 'cancelled') add(r.rejected ? '승인 거절' : '취소', r.cancelledAt || r.updatedAt, [r.cancelReason, refund > 0 ? rdWon(refund) + ' 환불' : ''].filter(Boolean).join(' · '));
+            if (r.partialRefund && refund > 0 && r.status !== 'cancelled') add('부분 환불', r.status === 'paid' ? r.updatedAt : null, rdWon(refund));
+            if (r.depositRefundedAt) add('보증금 환급 완료', r.depositRefundedAt);
+            ev.sort((a, b) => (b.d ? b.d.getTime() : 0) - (a.d ? a.d.getTime() : 0));
+            return '<ol class="rd-hist">' + ev.map((x) => `<li class="rd-ev"><span class="rd-ev-l">${x.label}</span><span class="rd-ev-t">${x.d ? rdTs(x.d) : '<span class="rd-sub">시각 기록 없음</span>'}${x.note ? `<small>${escH(x.note)}</small>` : ''}</span></li>`).join('') + '</ol>';
+        }
+
+        // 아래 버튼: 목록의 관리 버튼과 같은 동작(승인·거절, 예약취소·이용완료)을 부른다
+        function rdActions(id, r, st) {
+            const name = jsArg(r.guestName);
+            if (st.key === 'pending' && r.status === 'paid') return `<button type="button" class="rd-act danger" onclick="rejectReservation('${id}','${name}')">거절·환불</button><button type="button" class="rd-act primary" onclick="approveReservation('${id}', ${r.optCleaning ? 'true' : 'false'})">승인</button>`;
+            if (st.key === 'paid') return `<button type="button" class="rd-act danger" onclick="updateReservationStatus('${id}','cancelled')">예약취소</button><button type="button" class="rd-act primary" onclick="updateReservationStatus('${id}','completed')">이용완료</button>`;
+            if (st.key === 'completed') return `<div class="rd-act-done">이용완료 처리됨</div>` + (r.pointsEarned > 0 ? `<button type="button" class="rd-act" onclick="clawbackPoints('${id}','${name}')">포인트 회수</button>` : '');
+            if (st.key === 'cancelled') return `<div class="rd-act-done">취소 처리됨</div>`;
+            return '';
+        }
+
+        // 직원메모: 열 때 불러오고 [저장]을 눌러야 저장된다 (Ctrl/⌘+Enter 도 저장)
+        function rdMemoLoad() {
+            const box = document.getElementById('rd-memo-sec');
+            box.innerHTML = `<section class="rd-sec"><h4>직원메모</h4>
+                <textarea id="rd-memo" maxlength="500" rows="4" placeholder="내부 직원용으로 고객에게 보이지 않는 메모입니다. (최대 500자 입력가능)" oninput="rdMemoInput()" onkeydown="if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); rdSaveMemo(); }" disabled></textarea>
+                <div class="rd-memo-bar"><span id="rd-memo-state" class="rd-sub">불러오는 중…</span><span id="rd-memo-count" class="rd-sub">0/500</span>
+                    <button type="button" class="rd-mini gold" id="rd-memo-save" onclick="rdSaveMemo()" disabled>저장</button></div>
+            </section>`;
+            const id = rdId;
+            firebase.firestore().collection('reservation_memos').doc(id).get().then((d) => {
+                if (rdId !== id) return;
+                const m = d.exists ? d.data() : {};
+                rdMemoSaved = String(m.memo || '');
+                const ta = document.getElementById('rd-memo');
+                ta.value = rdMemoSaved;
+                ta.disabled = false;
+                document.getElementById('rd-memo-count').textContent = rdMemoSaved.length + '/500';
+                rdMemoState(m.updatedAt ? '마지막 저장 ' + rdTs(m.updatedAt) : '');
+            }).catch((err) => {
+                if (rdId !== id) return;
+                rdMemoState(err.code === 'permission-denied' ? '메모를 쓸 권한이 없습니다. (보안 규칙 배포 전이거나 관리자 권한 없음)' : '메모를 불러오지 못했습니다: ' + err.message, true);
+            });
+        }
+        function rdMemoState(text, err) {
+            const el = document.getElementById('rd-memo-state');
+            if (!el) return;
+            el.textContent = text;
+            el.classList.toggle('err', !!err);
+        }
+        function rdMemoInput() {
+            const ta = document.getElementById('rd-memo');
+            rdMemoDirty = ta.value !== rdMemoSaved;
+            document.getElementById('rd-memo-count').textContent = ta.value.length + '/500';
+            document.getElementById('rd-memo-save').disabled = !rdMemoDirty;
+            rdMemoState(rdMemoDirty ? '저장하지 않은 내용이 있습니다' : '');
+        }
+        function rdSaveMemo() {
+            const ta = document.getElementById('rd-memo');
+            if (!ta || ta.disabled || !rdId) return;
+            const id = rdId, memo = ta.value.slice(0, 500);
+            const btn = document.getElementById('rd-memo-save');
+            btn.disabled = true;
+            rdMemoState('저장 중…');
+            const u = firebase.auth().currentUser;
+            firebase.firestore().collection('reservation_memos').doc(id).set({
+                memo, updatedAt: firebase.firestore.FieldValue.serverTimestamp(), updatedBy: u ? u.uid : ''
+            }).then(() => {
+                if (rdId !== id) return;
+                rdMemoSaved = memo;
+                rdMemoDirty = document.getElementById('rd-memo').value !== memo;
+                btn.disabled = !rdMemoDirty;
+                rdMemoState(rdMemoDirty ? '저장하지 않은 내용이 있습니다' : '저장했습니다 · ' + rdTs(new Date()));
+            }).catch((err) => {
+                if (rdId !== id) return;
+                btn.disabled = false;
+                rdMemoState(err.code === 'permission-denied' ? '저장 권한이 없습니다. (보안 규칙 배포 전이거나 관리자 권한 없음)' : '저장 실패: ' + err.message, true);
+            });
+        }
+
+        function rdEnsureDom() {
+            if (document.getElementById('rd-overlay')) return;
+            const ov = document.createElement('div');
+            ov.id = 'rd-overlay';
+            ov.className = 'rd-overlay';
+            ov.hidden = true;
+            ov.innerHTML = `<aside class="rd-panel" role="dialog" aria-modal="true" aria-labelledby="rd-title">
+                <header class="rd-head">
+                    <button type="button" class="rd-back" onclick="closeResDetail()" aria-label="뒤로"><i class="fa-solid fa-chevron-left" aria-hidden="true"></i></button>
+                    <h3 id="rd-title">예약 상세정보</h3>
+                    <button type="button" class="rd-x" onclick="closeResDetail()" aria-label="닫기"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
+                </header>
+                <div class="rd-body"><div id="rd-main"></div><div id="rd-memo-sec"></div><div id="rd-hist"></div></div>
+                <footer class="rd-foot" id="rd-foot"></footer>
+            </aside>`;
+            ov.addEventListener('click', (ev) => { if (ev.target === ov) closeResDetail(); });
+            document.body.appendChild(ov);
+            document.addEventListener('keydown', (ev) => {
+                // 문자 미리보기처럼 다른 창이 위에 떠 있으면 그 창만 닫히게 둔다
+                if (ev.key === 'Escape' && rdId && !document.querySelector('[aria-modal="true"]:not(.rd-panel)')) closeResDetail();
+            });
+            window.addEventListener('popstate', () => { if (rdId) closeResDetail(true); });
+        }
+        function openResDetail(id) {
+            const switching = rdId !== id;
+            if (rdId && switching && rdMemoDirty && !confirm('저장하지 않은 직원메모가 있습니다. 다른 예약으로 넘어갈까요?')) return;
+            rdEnsureDom();
+            if (switching) { rdId = id; rdMemoDirty = false; rdMemoSaved = ''; }
+            const ov = document.getElementById('rd-overlay');
+            if (ov.hidden) {
+                ov.hidden = false;
+                void ov.offsetWidth; // 한 번 그린 뒤 open 을 붙여야 옆에서 밀려 들어오는 움직임이 보인다
+                ov.classList.add('open');
+                document.body.classList.add('rd-lock');
+                if (!rdPushed) { try { history.pushState({ rdDetail: true }, ''); rdPushed = true; } catch (_) {} }
+            }
+            rdRender();
+            if (switching) { rdMemoLoad(); ov.querySelector('.rd-body').scrollTop = 0; }
+        }
+        function closeResDetail(fromPop) {
+            if (!rdId) return;
+            if (rdMemoDirty && !confirm('저장하지 않은 직원메모가 있습니다. 저장하지 않고 닫을까요?')) {
+                if (fromPop) { try { history.pushState({ rdDetail: true }, ''); } catch (_) {} }
+                return;
+            }
+            rdId = null; rdMemoDirty = false; rdCustOpen = false;
+            const ov = document.getElementById('rd-overlay');
+            ov.classList.remove('open');
+            document.body.classList.remove('rd-lock');
+            setTimeout(() => { if (!rdId) ov.hidden = true; }, 220);
+            if (rdPushed) { rdPushed = false; if (!fromPop) history.back(); }
+        }
+        // 예약 줄(휴대폰에서는 카드)의 빈 곳을 눌러도 상세가 열린다. 버튼·링크·전화번호는 원래 동작을 그대로 한다
+        document.addEventListener('click', (ev) => {
+            const tr = ev.target.closest ? ev.target.closest('#reservations-tbody tr[data-id]') : null;
+            if (!tr || ev.target.closest('button, a, input, select, textarea, label, .res-phone')) return;
+            if (window.getSelection && String(window.getSelection()).trim()) return; // 글자를 끌어서 고르는 중이면 열지 않는다
+            openResDetail(tr.dataset.id);
+        });
+        // ── 예약 상세정보 끝 ────────────────────────────────────────
 
         // ── 예약 상태 업데이트 (이용완료 / 예약취소) ─────────────────
         function updateReservationStatus(docId, newStatus) {
@@ -3987,40 +5284,14 @@
                         return;
                     }
 
-                    const now = new Date();
-                    const todayStr = now.toDateString();
-                    const currentMonth = now.getMonth();
-                    const currentYear = now.getFullYear();
-
-                    let monthTotal = 0;
-                    let monthCount = 0;
-                    let todayTotal = 0;
-                    let todayCount = 0;
-                    let allTotal = 0;
-                    let allCount = snapshot.size;
-
                     const dailyMap = {};
 
                     snapshot.forEach(doc => {
                         const data = doc.data();
                         const amount = data.totalAmount || 0;
                         const createdAt = data.createdAt ? (data.createdAt.toDate ? data.createdAt.toDate() : new Date(data.createdAt)) : null;
-                        
+
                         if (!createdAt) return;
-
-                        allTotal += amount;
-
-                        // 오늘 매출
-                        if (createdAt.toDateString() === todayStr) {
-                            todayTotal += amount;
-                            todayCount++;
-                        }
-
-                        // 이번 달 매출
-                        if (createdAt.getMonth() === currentMonth && createdAt.getFullYear() === currentYear) {
-                            monthTotal += amount;
-                            monthCount++;
-                        }
 
                         // 일별 집계
                         const dStr = createdAt.toLocaleDateString('ko-KR', {year:'2-digit', month:'2-digit', day:'2-digit'});
@@ -4031,15 +5302,7 @@
                         dailyMap[dStr].total += amount;
                     });
 
-                    // 상단 카드 업데이트
-                    document.getElementById('stats-month-total').textContent = formatCurrency(monthTotal);
-                    document.getElementById('stats-month-count').textContent = `총 ${monthCount}건`;
-                    document.getElementById('stats-today-total').textContent = formatCurrency(todayTotal);
-                    document.getElementById('stats-today-count').textContent = `오늘 ${todayCount}건`;
-                    document.getElementById('stats-all-total').textContent = formatCurrency(allTotal);
-                    document.getElementById('stats-all-count').textContent = `전체 ${allCount}건`;
-
-                    // 테이블 업데이트
+                    // 테이블 업데이트 (위쪽 사이트 결제 카드 3개는 채널별 순수익 카드로 바꿨다 — 2026-12-19)
                     tbody.innerHTML = '';
                     Object.keys(dailyMap).sort((a,b) => b.localeCompare(a)).forEach(date => {
                         const day = dailyMap[date];
@@ -4048,7 +5311,7 @@
                             <td>${date}</td>
                             <td>${day.count} 건</td>
                             <td style="color:var(--accent-gold); font-weight:600;">${formatCurrency(day.total)}</td>
-                            <td style="color:var(--text-secondary); font-size:0.85rem;">${day.topGuest}</td>
+                            <td style="color:var(--text-secondary); font-size:0.85rem;">${escH(day.topGuest)}</td>
                         `;
                         tbody.appendChild(tr);
                     });
@@ -4099,6 +5362,21 @@
                 el.className = 'stat-trend ' + (up ? 'trend-up' : 'trend-down');
                 el.innerHTML = `<i class="fa-solid fa-arrow-trend-${up ? 'up' : 'down'}"></i> ${up ? '+' : ''}${diff}% (전월 대비)` + sub;
             }
+            // 3채널 순수익 (이용한 달 기준, 수수료 뺀 금액). 대표 계정만 자료를 읽을 수 있어 그 밖에는 숨긴다
+            const netEl = document.getElementById('dash-rev-net');
+            const pn = netEl ? plMonthNet(cur.key) : null;
+            if (!netEl) return;
+            if (!pn) { netEl.style.display = 'none'; return; }
+            const miss = [];
+            if (pn.extNaver && !pn.naverCnt) miss.push('네이버');
+            if (pn.extSc && !pn.scCnt) miss.push('스클');
+            const warns = [];
+            if (miss.length) warns.push(miss.join('·') + ' 정산 미입력');
+            if (pn.noRate) warns.push('카드 수수료율 미입력');
+            netEl.style.display = '';
+            netEl.innerHTML = '<span class="dash-net-label">3채널 순수익</span> <b>' + plSigned(pn.total) + '</b>'
+                + '<span class="dash-net-note">모노리 ' + plWon(pn.monory) + ' · 네이버 ' + plWon(pn.naver) + ' · 스클 ' + plWon(pn.sc) + '</span>'
+                + '<span class="dash-net-note">수수료 뺀 금액 · 이용한 달 기준' + (warns.length ? ' · <span class="pl-warn">' + warns.join(' · ') + '</span>' : '') + '</span>';
         }
 
         function loadDashboardStats() {
@@ -4167,7 +5445,9 @@
 
                 // 매출 DOM 업데이트
                 dashRevByYm = revByYm;
+                window.dashRevLoaded = true;
                 dashRevRender();
+                plStartData(false); // 3채널 순수익 자료 (자료가 오면 renderMonthlyPL → dashRevRender 가 카드에 채운다)
 
                 // 신규 예약 DOM 업데이트
                 document.getElementById('dash-new-res').innerHTML = `${recent7Reservations} 건`;

@@ -111,6 +111,16 @@ service cloud.firestore {
       allow read, update, delete: if isGeneralAdmin();
     }
 
+    // 예약 직원메모(예약 상세정보 화면): 관리자만 읽고 쓴다. 고객은 볼 수 없다 (2026-12-18)
+    //  - 예약 문서(reservations)는 고객 본인도 읽을 수 있어서, 메모를 거기에 넣지 않고 따로 둔다.
+    match /reservation_memos/{resId} {
+      allow read, delete: if isGeneralAdmin();
+      allow create, update: if isGeneralAdmin()
+                            && request.resource.data.keys().hasOnly(['memo', 'updatedAt', 'updatedBy'])
+                            && request.resource.data.memo is string
+                            && request.resource.data.memo.size() <= 500;
+    }
+
     // 예약 가능 시간 표시용 공개 데이터: 날짜·시간만 있고 개인정보는 없다. 모노리 예약 슬롯은 서버(Cloud Functions)만 쓴다.
     // 예외: 외부 예약(네이버·스페이스클라우드 등) 막기 슬롯(external == true)은 관리자가 직접 만들고 지운다.
     // 누구나 읽는 문서이므로 이름·연락처는 넣을 수 없게 필드를 고정한다.
@@ -189,6 +199,30 @@ service cloud.firestore {
     match /admin_private/{docId} {
       allow read: if isPartyStaff();
       allow write: if isGeneralAdmin();
+    }
+
+    // 손익 자료(외부 예약 금액·기타 매출·비용): 대표(최고 관리자)만 읽고 쓴다.
+    // 외부 예약 금액은 booked_slots(누구나 읽는 공개 자료)에 넣지 않고 여기 둔다 (2026-12-18).
+    match /monory_finance/{docId} {
+      allow read, write: if isSuperAdmin();
+    }
+
+    // 채널 정산 내역(네이버·스페이스클라우드·모노리 조정의 수수료 뺀 실정산액): 대표(최고 관리자)만 읽고 쓴다 (2026-12-19)
+    //  - 매출 통계의 3채널 순수익에 쓴다. 금액은 원 단위 정수, 날짜는 YYYY-MM-DD, 귀속 월은 YYYY-MM 만 받는다.
+    match /channel_settlements/{id} {
+      allow read, delete: if isSuperAdmin();
+      allow create, update: if isSuperAdmin() && isValidSettlement(request.resource.data);
+    }
+    function isValidSettlement(d) {
+      return d.keys().hasOnly(['channel', 'month', 'settledDate', 'grossAmount', 'feeAmount', 'netAmount', 'memo', 'createdAt', 'updatedAt'])
+        && d.keys().hasAll(['channel', 'month', 'settledDate', 'netAmount'])
+        && d.channel in ['naver', 'spacecloud', 'monory_adj']
+        && d.month is string && d.month.matches('^20[0-9]{2}-(0[1-9]|1[0-2])$')
+        && d.settledDate is string && d.settledDate.matches('^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
+        && d.netAmount is int && d.netAmount >= -100000000 && d.netAmount <= 100000000
+        && (d.get('grossAmount', null) == null || (d.grossAmount is int && d.grossAmount >= 0 && d.grossAmount <= 100000000))
+        && (d.get('feeAmount', null) == null || (d.feeAmount is int && d.feeAmount >= -100000000 && d.feeAmount <= 100000000))
+        && (d.get('memo', '') is string && d.get('memo', '').size() <= 200);
     }
 
     // 파티 정보: 공개(모집 중·마감)된 파티는 누구나 읽고, 작성 중(draft)인 파티는 관리자만. 저장은 관리자만
