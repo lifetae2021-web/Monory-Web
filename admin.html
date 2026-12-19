@@ -9,7 +9,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
     <!-- Load FontAwesome for icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="admin.css?v=1.3.149">
+    <link rel="stylesheet" href="admin.css?v=1.3.150">
     <script>
         // 파티 운영자(party_manager)는 파티 관리 화면만 본다. (실제 접근 제한은 Firestore·Storage 규칙과 서버가 한다)
         window.IS_PARTY_MGR = (function () {
@@ -3916,16 +3916,27 @@
             el.style.display = '';
             if (el.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
             el.innerHTML = '<span class="pl-rate-label"><i class="fa-solid fa-credit-card"></i> 모노리 사이트 카드 수수료율 (기본)</span>'
-                + '<span class="pl-rate-in"><input id="pl-rate-in" type="text" inputmode="decimal" placeholder="예: 3.3" aria-label="카드 수수료율 기본값(%)" value="'
+                + '<span class="pl-rate-in"><input id="pl-rate-in" type="text" inputmode="decimal" placeholder="미입력" aria-label="카드 수수료율 기본값(%)" value="'
                 + (plFeeRate != null ? plFeeRate : '') + '" onkeydown="if(event.key===\'Enter\')plSaveRate()"> %</span>'
                 + '<button type="button" class="pl-btn ghost sm" onclick="plSaveRate()">저장</button>'
-                + '<span class="pl-hint">' + (plFeeRate == null ? '<span class="pl-warn">아직 안 넣어서 모노리 순수익이 결제액 그대로예요.</span> ' : '')
+                + '<span class="pl-hint">' + (plFeeRate == null
+                    ? '<span class="pl-warn">아직 비율을 안 넣어서 모노리 순수익이 결제액 그대로예요.</span> 숫자를 넣고 저장을 눌러 주세요 (예: 3.3). '
+                    : '<span class="pl-ok"><i class="fa-solid fa-check"></i> 저장된 비율로 계산 중이에요.</span> ')
                 + '부가세까지 포함한 실제 비율. 건별로 실정산액을 넣으면 그 값이 먼저예요.</span>';
         }
         async function plSaveRate() {
             const el = document.getElementById('pl-rate-in');
             const rate = plRate(el ? el.value : '');
             if (Number.isNaN(rate)) { alert('수수료율은 0~30 사이 숫자로 넣어 주세요. (예: 3.3)'); return; }
+            if (rate == null) {
+                // 빈 칸으로 저장: 처음이면 안내만 하고 저장하지 않는다. 이미 저장된 비율이 있으면 지울지 묻는다
+                if (plFeeRate == null) { alert('수수료율 숫자를 넣고 저장을 눌러 주세요. (예: 3.3)'); if (el) el.focus(); return; }
+                if (!confirm('저장된 카드 수수료율(' + plFeeRate + '%)을 지울까요?\n지우면 모노리 순수익이 결제액 그대로 계산됩니다.')) {
+                    if (el) el.blur();
+                    plRenderRate();
+                    return;
+                }
+            }
             if (el) el.blur();
             try {
                 await plFinRef('site_settings').set({ cardFeeRate: rate, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true });

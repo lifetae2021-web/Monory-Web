@@ -868,6 +868,7 @@ tr:hover td {
 .pl-tag.lead { margin: 0 6px 0 0; }
 .pl-tag.ex { background: rgba(239, 68, 68, 0.12); color: #f87171; }
 .pl-plus { color: var(--success); font-weight: 700; }
+.pl-ok { color: var(--success); font-weight: 600; }
 .pl-minus { color: var(--danger); font-weight: 700; }
 .pl-none { color: var(--text-secondary); }
 .pl-box { border: 1px solid var(--border-color); border-radius: 10px; padding: 14px 16px; }
