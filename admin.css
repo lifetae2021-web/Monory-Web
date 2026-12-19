@@ -833,7 +833,9 @@ tr:hover td {
 .pl-top > .pl-btn { margin-left: auto; }
 .pl-msg { padding: 10px 14px; border-radius: 8px; margin-bottom: 14px; font-size: 0.84rem; line-height: 1.6; background: rgba(245, 158, 11, 0.1); color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.3); }
 .stats-grid.pl-cards { margin-bottom: 14px; }
-.pl-card { position: relative; overflow: hidden; }
+/* 한글이 글자 중간(예: '순 / 수익')에서 끊기지 않고 띄어쓰기에서 줄바꿈되게 */
+.pl-card { position: relative; overflow: hidden; word-break: keep-all; overflow-wrap: break-word; }
+.pl-nowrap { white-space: nowrap; }
 .pl-card::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--pl-c, transparent); }
 .pl-card.total { background: linear-gradient(135deg, rgba(212, 175, 55, 0.13), rgba(212, 175, 55, 0.02)); border-color: rgba(212, 175, 55, 0.35); }
 .pl-card.total .stat-value { color: var(--accent-gold); }
@@ -987,6 +989,8 @@ body.ps-lock { overflow: hidden; }
     .pl-top > .pl-btn { margin-left: auto; }
     .pl-card .stat-value { font-size: 1.2rem; }
     .pl-rate { margin-bottom: 20px; }
+    /* 휴대폰: 제목은 한 줄 전체, 그 아래 줄에 숫자 칸과 저장 버튼을 나란히 */
+    .pl-rate-label, .pl-rate .pl-hint { flex: 1 0 100%; }
 
     /* 월별 표: 휴대폰에서는 달마다 카드 (달 → 2칸씩 숫자) */
     #pl-table, #pl-table tbody, #pl-table tfoot { display: block; width: 100%; }

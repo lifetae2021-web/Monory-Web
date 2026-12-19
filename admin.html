@@ -9,7 +9,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
     <!-- Load FontAwesome for icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="admin.css?v=1.3.150">
+    <link rel="stylesheet" href="admin.css?v=1.3.152">
     <script>
         // 파티 운영자(party_manager)는 파티 관리 화면만 본다. (실제 접근 제한은 Firestore·Storage 규칙과 서버가 한다)
         window.IS_PARTY_MGR = (function () {
@@ -3676,7 +3676,8 @@
             const now = plNowYm();
             const map = {};
             const get = (ym) => (map[ym] = map[ym] || { ym, siteCnt: 0, siteGross: 0, siteFee: 0, siteNet: 0, noRate: 0, excl: 0,
-                adj: 0, adjCnt: 0, naver: 0, naverCnt: 0, sc: 0, scCnt: 0, extCnt: 0, extNaver: 0, extSc: 0 });
+                adj: 0, adjCnt: 0, naver: 0, naverCnt: 0, sc: 0, scCnt: 0, extCnt: 0, extNaver: 0, extSc: 0,
+                naverFee: 0, naverFeeCnt: 0, naverRateFee: 0, naverRateGross: 0, scFee: 0, scFeeCnt: 0, scRateFee: 0, scRateGross: 0 });
             const rows = [];
             let skipped = 0;
             plRes.forEach(({ id, r }) => {
@@ -3698,8 +3699,16 @@
                 if (!/^\d{4}-\d{2}$/.test(x.month || '') || !PS_CH[x.channel]) return;
                 const o = get(x.month);
                 const n = Number(x.netAmount) || 0;
-                if (x.channel === 'naver') { o.naver += n; o.naverCnt++; }
-                else if (x.channel === 'spacecloud') { o.sc += n; o.scCnt++; }
+                // 수수료가 적힌 건만 수수료 합계에 넣는다. 비율(%)은 결제총액도 적힌 건으로만 계산한다
+                const fee = x.feeAmount != null && x.feeAmount !== '' && isFinite(Number(x.feeAmount)) ? Math.abs(Number(x.feeAmount)) : null;
+                const gross = Number(x.grossAmount) > 0 ? Number(x.grossAmount) : 0;
+                const addFee = (k) => {
+                    if (fee == null) return;
+                    o[k + 'Fee'] += fee; o[k + 'FeeCnt']++;
+                    if (gross) { o[k + 'RateFee'] += fee; o[k + 'RateGross'] += gross; }
+                };
+                if (x.channel === 'naver') { o.naver += n; o.naverCnt++; addFee('naver'); }
+                else if (x.channel === 'spacecloud') { o.sc += n; o.scCnt++; addFee('sc'); }
                 else { o.adj += n; o.adjCnt++; }
                 rows.push({ kind: 'set', id: x.id, x, ym: x.month, day: x.settledDate || '', ch: x.channel === 'monory_adj' ? 'monory' : x.channel, net: n });
             });
@@ -3742,6 +3751,7 @@
             const arr = sel === 'all' ? list : list.filter((o) => o.ym === sel);
             const t = { months: arr.length };
             ['siteCnt', 'siteGross', 'siteFee', 'siteNet', 'noRate', 'excl', 'adj', 'adjCnt', 'naver', 'naverCnt', 'sc', 'scCnt',
+                'naverFee', 'naverFeeCnt', 'naverRateFee', 'naverRateGross', 'scFee', 'scFeeCnt', 'scRateFee', 'scRateGross',
                 'extCnt', 'extNaver', 'extSc', 'slots', 'booked', 'monory', 'total'].forEach((k) => { t[k] = arr.reduce((s, o) => s + o[k], 0); });
             const wc = arr.filter((o) => o.costEntered);
             t.costMonths = wc.length;
@@ -3896,17 +3906,21 @@
             else if (t.noRate) monSub += '<br>' + warn('수수료율 미입력 ' + t.noRate + '건');
             else if (t.siteFee) monSub += '<br>카드 수수료 ' + plWon(t.siteFee) + ' 뺌';
             const future = plSel !== 'all' && plSel > plNowYm();
-            const chSub = (net, cnt, ext, name) => {
+            const chSub = (net, cnt, ext, name, fee, feeCnt, rFee, rGross) => {
                 if (!setOk) return warn('정산 내역을 못 불러옴');
                 let s = '비중 ' + pct(net) + ' · 정산 ' + cnt + '건';
+                // 정산 내역에 수수료가 적혀 있으면 모노리 카드처럼 뺀 수수료(와 실제 비율)를 보여 준다
+                if (feeCnt) s += '<br>수수료 ' + plWon(fee) + ' 뺌' + (rGross ? ' · ' + (Math.round(rFee / rGross * 10000) / 100) + '%' : '')
+                    // 일부 건에만 수수료가 적혀 있으면 그 금액이 몇 건 기준인지 밝힌다 (괄호째로 다음 줄로 넘김)
+                    + (feeCnt < cnt ? ' <span class="pl-nowrap">(' + cnt + '건 중 ' + feeCnt + '건 기준)</span>' : '');
                 if (ext) s += '<br>' + (cnt || future ? '외부 마감 ' + ext + '건' : warn(name + ' 예약 ' + ext + '건 · 정산 미입력'));
                 return s;
             };
             const dash = '<span class="pl-none">—</span>';
             box.innerHTML = card('total', '총 순수익 · ' + period, 'fa-sack-dollar', plSigned(t.total), totalSub)
                 + card('ch monory', '모노리 순수익', 'fa-store', plSigned(t.monory), monSub)
-                + card('ch naver', '네이버 순수익', 'fa-n', setOk ? plSigned(t.naver) : dash, chSub(t.naver, t.naverCnt, t.extNaver, '네이버'))
-                + card('ch spacecloud', '스페이스클라우드 순수익', 'fa-cloud', setOk ? plSigned(t.sc) : dash, chSub(t.sc, t.scCnt, t.extSc, '스클'));
+                + card('ch naver', '네이버 순수익', 'fa-n', setOk ? plSigned(t.naver) : dash, chSub(t.naver, t.naverCnt, t.extNaver, '네이버', t.naverFee, t.naverFeeCnt, t.naverRateFee, t.naverRateGross))
+                + card('ch spacecloud', '스페이스클라우드 순수익', 'fa-cloud', setOk ? plSigned(t.sc) : dash, chSub(t.sc, t.scCnt, t.extSc, '스클', t.scFee, t.scFeeCnt, t.scRateFee, t.scRateGross));
         }
 
         // 카드 수수료율 기본값
