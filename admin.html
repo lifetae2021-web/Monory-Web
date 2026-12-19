@@ -3619,7 +3619,8 @@
             const t = String(v == null ? '' : v).trim().replace(',', '.').replace('%', '');
             if (!t) return null;
             const n = Number(t);
-            return isFinite(n) && n >= 0 && n <= 30 ? Math.round(n * 100) / 100 : NaN;
+            // 소수 셋째 자리까지 (예: 1.72% + 부가세 10% = 1.892%)
+            return isFinite(n) && n >= 0 && n <= 30 ? Math.round(n * 1000) / 1000 : NaN;
         }
         const plYm = (y, m) => y + '-' + String(m).padStart(2, '0');
         function plNowYm() { const n = new Date(); return plYm(n.getFullYear(), n.getMonth() + 1); }
