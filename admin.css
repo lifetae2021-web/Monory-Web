@@ -940,6 +940,16 @@ tr:hover td {
 .dash-rev-net b { color: var(--accent-gold); font-size: 1rem; margin-left: 2px; font-variant-numeric: tabular-nums; }
 .dash-net-note { display: block; font-size: 0.74rem; opacity: 0.85; }
 
+/* 대시보드 숫자 카드: 이 기기에서 지난번에 본 값을 먼저 보여 주는 동안 (새 값이 오면 is-stale 이 빠진다, 2026-12-20) */
+.stat-card .stat-value, .stat-card .stat-trend, .dash-rev-net { transition: opacity 0.25s ease; }
+.stat-card.is-stale .stat-value, .stat-card.is-stale .stat-trend, .dash-rev-net.is-stale { opacity: 0.45; }
+.stat-card.is-stale .stat-value::after {
+    content: ''; display: inline-block; width: 0.5em; height: 0.5em; margin-left: 10px; vertical-align: middle;
+    border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
+    animation: dash-stale-spin 0.8s linear infinite;
+}
+@keyframes dash-stale-spin { to { transform: rotate(360deg); } }
+
 /* 정산 내역 등록·수정 창 */
 body.ps-lock { overflow: hidden; }
 .ps-ov { position: fixed; inset: 0; z-index: 9600; background: rgba(0, 0, 0, 0.65); display: flex; align-items: center; justify-content: center; padding: 20px; }

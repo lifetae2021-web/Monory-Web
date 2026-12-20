@@ -11,10 +11,14 @@
     <meta name="apple-mobile-web-app-title" content="모노리 관리자">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <!-- 로그인 확인(구글)·DB 서버에 미리 연결해 둔다: 페이지를 읽는 동안 연결을 맺어 두면 첫 자료가 조금 빨리 온다 (2026-12-20) -->
+    <link rel="preconnect" href="https://identitytoolkit.googleapis.com" crossorigin>
+    <link rel="preconnect" href="https://securetoken.googleapis.com" crossorigin>
+    <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
     <!-- Load FontAwesome for icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link rel="stylesheet" href="admin.css?v=1.3.154">
+    <link rel="stylesheet" href="admin.css?v=1.3.156">
     <script>
         // 파티 운영자(party_manager)는 파티 관리 화면만 본다. (실제 접근 제한은 Firestore·Storage 규칙과 서버가 한다)
         window.IS_PARTY_MGR = (function () {
@@ -185,6 +189,73 @@
                     </div>
                 </div>
             </div>
+            <script>
+                // ── 대시보드 숫자 카드: 이 기기에서 마지막으로 본 값을 먼저 보여 주기 (2026-12-20) ──
+                // 관리자 화면을 열면 로그인 확인(구글 서버 왕복)과 자료 받기에 1~2초가 걸린다.
+                // 그동안 돌아가는 표시만 보이지 않게, 지난번 숫자를 흐리게(작은 돌아가는 표시와 함께) 먼저 그리고, 새 값이 오면 카드별로 바꾼다.
+                //  - 저장하는 것: 매출·신규 예약·이벤트·가동률 카드의 글자뿐. 고객 이름·연락처 같은 개인정보는 저장하지 않는다
+                //  - 로그아웃하거나 로그인이 풀리면 지운다. 다른 달에 저장된 매출·가동률, 7일 넘은 값은 그리지 않는다
+                var DASH_CACHE_KEY = 'monory_admin_dash';
+                var DASH_CARDS = {
+                    rev: ['dash-rev-title', 'dash-revenue', 'dash-revenue-trend', 'dash-rev-net'],
+                    newRes: ['dash-new-res', 'dash-new-res-trend'],
+                    events: ['dash-keylink-events', 'dash-keylink-events-trend'],
+                    occ: ['dash-occupancy', 'dash-occupancy-trend']
+                };
+                function dashCacheClear() { try { localStorage.removeItem(DASH_CACHE_KEY); } catch (e) {} }
+                function dashCardEl(key) { var el = document.getElementById(DASH_CARDS[key][1]); return el ? el.closest('.stat-card') : null; }
+                function dashYm() { var n = new Date(); return n.getFullYear() + '-' + (n.getMonth() + 1); }
+                // 새 자료로 그린 카드: 흐린 표시를 없애고 그 카드 글자를 저장한다 (noSave: 오류 표시라 저장하지 않음)
+                function dashMarkLive(key, noSave) {
+                    var card = dashCardEl(key);
+                    if (card) card.classList.remove('is-stale');
+                    if (!noSave) dashCacheSave(key);
+                }
+                function dashCacheSave(key) {
+                    try {
+                        if (window.IS_PARTY_MGR) return;
+                        if (key === 'rev' && (typeof dashRevOffset === 'undefined' || dashRevOffset !== 0)) return; // 다른 달을 보는 중이면 저장하지 않는다
+                        var u = (typeof firebase !== 'undefined' && firebase.apps && firebase.apps.length) ? firebase.auth().currentUser : null;
+                        var c = JSON.parse(localStorage.getItem(DASH_CACHE_KEY) || 'null');
+                        if (!c || c.v !== 1 || !c.cards || c.ym !== dashYm() || (u && c.uid && c.uid !== u.uid)) c = { v: 1, cards: {} };
+                        c.t = Date.now();
+                        c.ym = dashYm();
+                        if (u) c.uid = u.uid;
+                        var saved = {};
+                        DASH_CARDS[key].forEach(function (id) {
+                            var el = document.getElementById(id);
+                            if (el) saved[id] = { h: el.innerHTML, c: el.className.replace(/\s*\bis-stale\b/g, ''), d: el.style.display };
+                        });
+                        c.cards[key] = saved;
+                        localStorage.setItem(DASH_CACHE_KEY, JSON.stringify(c));
+                    } catch (e) {}
+                }
+                (function () {
+                    try {
+                        if (window.IS_PARTY_MGR) return;
+                        var c = JSON.parse(localStorage.getItem(DASH_CACHE_KEY) || 'null');
+                        if (!c || c.v !== 1 || !c.cards) return;
+                        if (!(Date.now() - c.t < 7 * 864e5)) { dashCacheClear(); return; }
+                        window.__dashCache = c;
+                        var sameMonth = c.ym === dashYm();
+                        Object.keys(DASH_CARDS).forEach(function (key) {
+                            var saved = c.cards[key];
+                            if (!saved || (!sameMonth && (key === 'rev' || key === 'occ'))) return;
+                            DASH_CARDS[key].forEach(function (id) {
+                                var el = document.getElementById(id), s = saved[id];
+                                if (!el || !s) return;
+                                el.innerHTML = s.h;
+                                el.className = s.c;
+                                el.style.display = s.d;
+                            });
+                            var card = dashCardEl(key);
+                            if (card) card.classList.add('is-stale');
+                            var net = document.getElementById('dash-rev-net');
+                            if (key === 'rev' && net && net.style.display !== 'none') net.classList.add('is-stale');
+                        });
+                    } catch (e) {}
+                })();
+            </script>
 
 
 
@@ -558,7 +629,7 @@
                             <div>
                                 <p style="font-size: 0.8rem; color: var(--accent-gold); font-weight: bold; margin-bottom: 10px;">히어로 슬라이드 1 (대표)</p>
                                 <div style="position: relative; width: 100%; padding-top: 56.25%; border-radius: 6px; overflow: hidden; background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.05);">
-                                    <img id="hero-slot1-preview" src="assets/hero.png" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;">
+                                    <img id="hero-slot1-preview" src="assets/hero.png" loading="lazy" style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;">
                                 </div>
                                 <div id="hero-slot1-url" style="font-size: 0.7rem; color: var(--text-secondary); word-break: break-all; margin-top: 6px; opacity: 0.5;">assets/hero.png</div>
                             </div>
@@ -928,7 +999,7 @@
                                 <div>
                                     <label class="edit-label">ABOUT US 우측 대표 이미지</label>
                                     <div style="margin-bottom: 15px;">
-                                        <img id="about-img-preview" src="assets/about.png" alt="About Image Preview" style="width: 100%; max-height: 250px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border-color);">
+                                        <img id="about-img-preview" src="assets/about.png" loading="lazy" alt="About Image Preview" style="width: 100%; max-height: 250px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border-color);">
                                         <div style="margin-top: 5px; font-size: 0.8rem; color: var(--text-secondary); word-break: break-all;" id="about-img-current-url">기본 이미지 (assets/about.png)</div>
                                     </div>
                                     
@@ -1441,9 +1512,9 @@
         }
 
         document.addEventListener('DOMContentLoaded', () => {
-            // 화면 보호 시작 (로그인 검사 전까지 숨김 처리)
-            document.body.style.opacity = '0';
-            
+            // 로그인 확인이 끝날 때까지 화면을 가리지 않는다 (2026-12-20)
+            //  - 예전에는 0.5초를 기다린 뒤 로그인 확인이 끝날 때까지 화면 전체를 까맣게 가려서, 열 때마다 0.5~1초 넘게 빈 화면이 보였다
+            //  - 화면 틀(HTML)에는 고객 자료가 없고, 자료는 DB 보안 규칙이 관리자에게만 내준다. 로그인이 안 돼 있으면 확인되는 대로 로그인 화면으로 보낸다
             const hasKakaoAdmin = !!sessionStorage.getItem('monory_admin_session');
             
             // 실시간 버전 정보 가져오기
@@ -1455,23 +1526,21 @@
                 })
                 .catch(console.error);
             
-            setTimeout(() => {
+            (() => { // 예전에는 setTimeout(..., 500) 으로 0.5초를 일부러 기다렸다 (Firebase 는 이 시점에 이미 불러와져 있다)
                 if(typeof firebase === 'undefined') {
                     console.error('Firebase SDK 로드 실패 (로컬 파일 실행 중일 경우 발생. firebase serve 명령어로 실행 필요)');
                     return;
                 }
-                
+
                 const auth = firebase.auth();
                 auth.onAuthStateChanged((user) => {
                     const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+                    // 로그인이 풀렸거나 다른 계정이면 이 기기에 저장해 둔 대시보드 숫자를 지운다
+                    if (!user || (window.__dashCache && window.__dashCache.uid && window.__dashCache.uid !== user.uid)) dashCacheClear();
                     if (!user && !hasKakaoAdmin && !isLocal) {
                         // 로그인 안된 경우
                         window.location.href = 'login.html';
                     } else {
-                        // 로그인 성공 시 화면 표시
-                        document.body.style.transition = 'opacity 0.3s ease';
-                        document.body.style.opacity = '1';
-
                         // 로컬 개발 환경용 더미 데이터 설정
                         if (isLocal && !user && !hasKakaoAdmin) {
                             window.currentAdminRole = 'super_admin';
@@ -1535,6 +1604,7 @@
                         const logoutBtn = document.getElementById('btn-logout');
                         if(logoutBtn) {
                             logoutBtn.addEventListener('click', () => {
+                                dashCacheClear();
                                 auth.signOut().then(() => {
                                     sessionStorage.removeItem('monory_admin_session');
                                     window.location.href = 'login.html';
@@ -1543,7 +1613,7 @@
                         }
                     }
                 });
-            }, 500);
+            })();
         });
     </script>
 
@@ -3490,6 +3560,7 @@
             const totalSlots = new Date(y, m, 0).getDate() * 2;
             valEl.textContent = (month.length / totalSlots * 100).toFixed(1) + '%';
             subEl.textContent = '이번 달 ' + totalSlots + '타임 중 ' + month.length + '건 (사이트 ' + site + ' · 외부 ' + ext + ')';
+            dashMarkLive('occ');
         }
 
         function loadExternalBlocks() {
@@ -3505,6 +3576,9 @@
             }, (e) => {
                 console.error(e);
                 document.getElementById('xb-tbody').innerHTML = '<tr><td colspan="5" style="text-align:center;padding:24px;color:#ef4444;">예약 현황을 불러오지 못했습니다.</td></tr>';
+                // 대시보드 가동률 카드: 계속 돌아가거나 지난번 값이 최신처럼 보이지 않게
+                const occ = document.getElementById('dash-occupancy'), occSub = document.getElementById('dash-occupancy-trend');
+                if (occ && occSub) { occ.textContent = '-'; occSub.textContent = '불러오지 못했습니다 · 새로고침해 주세요'; dashMarkLive('occ', true); }
             });
         }
 
@@ -5651,6 +5725,7 @@
             return { key: d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'), y: d.getFullYear(), m: d.getMonth() + 1 };
         }
         function dashRevMove(step) {
+            if (!window.dashRevLoaded) return; // 새 자료가 오기 전(지난번 값을 보여 주는 중)에는 달을 옮기지 않는다
             if (dashRevOffset + step > 0) return; // 결제한 달 기준이라 다음 달 매출은 아직 없다
             dashRevOffset += step;
             dashRevRender();
@@ -5682,9 +5757,19 @@
             }
             // 3채널 순수익 (이용한 달 기준, 수수료 뺀 금액). 대표 계정만 자료를 읽을 수 있어 그 밖에는 숨긴다
             const netEl = document.getElementById('dash-rev-net');
-            const pn = netEl ? plMonthNet(cur.key) : null;
-            if (!netEl) return;
-            if (!pn) { netEl.style.display = 'none'; return; }
+            if (netEl) dashRevNetRender(netEl, cur.key);
+            dashMarkLive('rev'); // 지난번 값 흐린 표시를 없애고 이번 값을 저장 (다른 달을 보는 중이면 저장은 건너뜀)
+        }
+        function dashRevNetRender(netEl, ym) {
+            const pn = plMonthNet(ym);
+            if (!pn) {
+                // 순수익 자료를 아직 받는 중이면 지난번 값(흐린 글자)을 그대로 둔다: 줄이 사라졌다 다시 생기며 카드 높이가 흔들리지 않게
+                const pending = dashRevOffset === 0 && netEl.classList.contains('is-stale') && !plResErr
+                    && plFinState !== 'denied' && plFinState !== 'error' && plSetState !== 'denied' && plSetState !== 'error';
+                if (!pending) { netEl.style.display = 'none'; netEl.classList.remove('is-stale'); }
+                return;
+            }
+            netEl.classList.remove('is-stale');
             const miss = [];
             if (pn.extNaver && !pn.naverCnt) miss.push('네이버');
             if (pn.extSc && !pn.scCnt) miss.push('스클');
@@ -5709,7 +5794,32 @@
 
             const formatCurrency = (num) => '₩ ' + num.toLocaleString();
             
-            // 1. 예약 데이터 기반 통계 (매출, 신규예약, 가동률)
+            // 대시보드 자료는 한꺼번에 요청한다 (2026-12-20)
+            //  예전에는 예약 자료를 다 받은 뒤에야 가동률·순수익·이벤트 자료를 요청해서, 그 카드들이 한 번 더 기다렸다
+            // 가동률은 예약 현황(booked_slots: 사이트 예약 + 외부 마감)으로 계산한다 → renderOccupancy
+            if (typeof loadExternalBlocks === 'function') loadExternalBlocks();
+            plStartData(false); // 3채널 순수익 자료 (자료가 오면 renderMonthlyPL → dashRevRender 가 카드에 채운다)
+            const eventsP = db.collection('events').get();
+
+            // 예정된 키링크 이벤트 카드: 예약 자료를 기다리지 않고 바로 그린다
+            eventsP.then(eventSnap => {
+                let upcomingEvents = 0;
+                eventSnap.forEach(eDoc => {
+                    const evt = eDoc.data();
+                    const eDate = evt.date ? (evt.date.toDate ? evt.date.toDate() : new Date(evt.date)) : null;
+                    if (eDate && eDate >= now) upcomingEvents++;
+                });
+                document.getElementById('dash-keylink-events').innerHTML = `${upcomingEvents} 건`;
+                document.getElementById('dash-keylink-events-trend').innerHTML = '현재 등록된 키링크 이벤트';
+                dashMarkLive('events');
+            }).catch(() => {
+                // 지금은 events 를 읽을 권한이 없어(보안 규칙) 늘 여기로 온다. 결과가 매번 같아서 이 글자도 저장해 두고 먼저 보여 준다
+                document.getElementById('dash-keylink-events').innerHTML = '0 건';
+                document.getElementById('dash-keylink-events-trend').innerHTML = '데이터 없음';
+                dashMarkLive('events');
+            });
+
+            // 1. 예약 데이터 기반 통계 (매출, 신규예약, 오늘 일정)
             db.collection('reservations').get().then(snapshot => {
                 let thisMonthRevenue = 0;
                 let lastMonthRevenue = 0;
@@ -5761,11 +5871,10 @@
                     }
                 });
 
-                // 매출 DOM 업데이트
+                // 매출 DOM 업데이트 (dashRevRender 가 지난번 값 흐린 표시도 없앤다)
                 dashRevByYm = revByYm;
                 window.dashRevLoaded = true;
                 dashRevRender();
-                plStartData(false); // 3채널 순수익 자료 (자료가 오면 renderMonthlyPL → dashRevRender 가 카드에 채운다)
 
                 // 신규 예약 DOM 업데이트
                 document.getElementById('dash-new-res').innerHTML = `${recent7Reservations} 건`;
@@ -5778,35 +5887,24 @@
                     resEl.className = 'stat-trend trend-down';
                     resEl.innerHTML = `<i class="fa-solid fa-arrow-trend-down"></i> ${resDiff} 건 (전주 대비)`;
                 }
+                dashMarkLive('newRes');
 
-                // 가동률은 예약 현황(booked_slots: 사이트 예약 + 외부 마감)으로 계산한다 → renderOccupancy
-                if (typeof loadExternalBlocks === 'function') loadExternalBlocks();
-
-                // 오늘의 일정 업데이트
-                // (이벤트 스케줄은 events 컬렉션 호출 후 통합)
-                db.collection('events').get().then(eventSnap => {
-                    let upcomingEvents = 0;
+                // 오늘의 일정: 오늘 열리는 키링크 이벤트도 합쳐서 그린다 (이벤트 자료를 못 받아도 예약 일정은 보여 준다)
+                eventsP.then(eventSnap => {
                     eventSnap.forEach(eDoc => {
                         const evt = eDoc.data();
                         const eDate = evt.date ? (evt.date.toDate ? evt.date.toDate() : new Date(evt.date)) : null;
-                        if(eDate) {
-                            if(eDate >= now) upcomingEvents++;
-                            if(eDate.toDateString() === now.toDateString()) {
-                                todaySchedule.push({
-                                    timeStr: evt.time || '15:00',
-                                    title: `[이벤트] ${evt.title || '키링크 행사'}`,
-                                    desc: `참석 예정: ${evt.participants || 0}명`,
-                                    timeVal: parseInt((evt.time||'15:00').replace(':','')) || 1500,
-                                    isEvent: true
-                                });
-                            }
+                        if (eDate && eDate.toDateString() === now.toDateString()) {
+                            todaySchedule.push({
+                                timeStr: evt.time || '15:00',
+                                title: `[이벤트] ${evt.title || '키링크 행사'}`,
+                                desc: `참석 예정: ${evt.participants || 0}명`,
+                                timeVal: parseInt((evt.time||'15:00').replace(':','')) || 1500,
+                                isEvent: true
+                            });
                         }
                     });
-                    
-                    // 예정 이벤트 DOM
-                    document.getElementById('dash-keylink-events').innerHTML = `${upcomingEvents} 건`;
-                    document.getElementById('dash-keylink-events-trend').innerHTML = '현재 등록된 키링크 이벤트';
-
+                }).catch(() => {}).then(() => {
                     // 오늘 스케줄 렌더링
                     todaySchedule.sort((a,b) => a.timeVal - b.timeVal);
                     const scheduleDOM = document.getElementById('dash-today-schedule');
@@ -5831,12 +5929,22 @@
                             `;
                         });
                     }
-                }).catch(err => {
-                    document.getElementById('dash-keylink-events').innerHTML = '0 건';
-                    document.getElementById('dash-keylink-events-trend').innerHTML = '데이터 없음';
-                    const sDom = document.getElementById('dash-today-schedule');
-                    if(sDom.innerHTML.includes('spin')) sDom.innerHTML = '<div style="text-align:center; padding:30px; color:#aaa;">오늘 일정이 없습니다.</div>';
                 });
+            }).catch(err => {
+                // 예전에는 실패하면 카드가 계속 돌아가기만 했다. 지난번 값이 떠 있었다면 최신 값처럼 보이지 않게 지운다
+                console.error('대시보드 예약 자료를 불러오지 못했습니다:', err);
+                if (err && err.code === 'permission-denied') dashCacheClear();
+                const fail = '<span style="color:#f87171;">불러오지 못했습니다 · 새로고침해 주세요</span>';
+                document.getElementById('dash-revenue').textContent = '-';
+                document.getElementById('dash-revenue-trend').innerHTML = fail;
+                document.getElementById('dash-new-res').textContent = '-';
+                document.getElementById('dash-new-res-trend').innerHTML = fail;
+                const net = document.getElementById('dash-rev-net');
+                if (net && net.classList.contains('is-stale')) { net.style.display = 'none'; net.classList.remove('is-stale'); }
+                dashMarkLive('rev', true);
+                dashMarkLive('newRes', true);
+                const sDom = document.getElementById('dash-today-schedule');
+                if (sDom && sDom.innerHTML.includes('spin')) sDom.innerHTML = '<div style="text-align:center; padding:30px; color:#aaa;">일정을 불러오지 못했습니다.</div>';
             });
 
             // 2. 키링크 통계 (keylink_results 컬렉션)
