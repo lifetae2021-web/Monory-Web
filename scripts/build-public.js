@@ -22,6 +22,8 @@ const SITE_FILES = [
     'style.css', 'admin.css', 'kakao-auth.js', 'version-badge.js', 'package-config.js',
     // 데이터 / 검색엔진
     'version.json', 'robots.txt', 'sitemap.xml',
+    // 휴대폰 홈 화면 아이콘·이름 (안드로이드). display: browser 라서 앱 설치 창은 뜨지 않는다
+    'manifest.webmanifest',
 ];
 
 // ── 공개할 폴더 (확장자 제한) ───────────────────────────────
