@@ -431,6 +431,8 @@
                         return;
                     }
 
+                    // 관리자가 고정한 공지는 맨 위에 (나머지는 최신순 그대로)
+                    if (collectionName === 'notices') docsToRender.sort((a, b) => (b.data().pinned === true) - (a.data().pinned === true));
                     container.innerHTML = '';
                     // 고객이 쓴 제목·이름이 태그로 읽히지 않게 바꾼다
                     const escH = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
@@ -439,7 +441,7 @@
                         const dateStr = data.createdAt ? data.createdAt.toDate().toLocaleDateString() : '';
                         const isNotice = collectionName === 'notices';
                         const isNew = data.createdAt && (Date.now() - data.createdAt.toMillis() < 7 * 86400000);
-                        const badge = (isNotice ? `<span class="badge-notice">공지</span> ` : '') + (isNew ? `<span class="badge-new">NEW</span> ` : '');
+                        const badge = (isNotice ? `<span class="badge-notice">${data.pinned === true ? '<i class="fa-solid fa-thumbtack"></i> 고정' : '공지'}</span> ` : '') + (isNew ? `<span class="badge-new">NEW</span> ` : '');
                         const lockIcon = collectionName === 'inquiries' ? `<i class="fa-solid fa-lock" style="font-size:0.8rem; margin-right:6px; color:var(--accent-gold);"></i> ` : '';
                         const authorDisplay = collectionName === 'inquiries' ? '익명' : escH(data.authorName);
                         

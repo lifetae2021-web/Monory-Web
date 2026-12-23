@@ -84,6 +84,9 @@
                 <a href="#" class="nav-link" onclick="showSection('reviews')" id="nav-reviews"><i class="fa-solid fa-star"></i> 후기 관리</a>
             </li>
             <li class="nav-item">
+                <a href="#" class="nav-link" onclick="showSection('notices')" id="nav-notices"><i class="fa-solid fa-bullhorn"></i> 공지사항 관리</a>
+            </li>
+            <li class="nav-item">
                 <a href="#" class="nav-link" onclick="showSection('cms')" id="nav-cms"><i class="fa-solid fa-pen-to-square"></i> 콘텐츠 편집 (CMS)</a>
             </li>
             <li class="nav-item">
@@ -1081,6 +1084,50 @@
         </div>
 
         <!-- ============================
+             공지사항 관리 (커뮤니티 > 공지사항, Firestore notices)
+             ============================ -->
+        <div class="content-area" id="section-notices" style="display:none;">
+            <div class="panel" style="margin-bottom:24px;" id="ntc-editor">
+                <div class="panel-header ss-head">
+                    <h2 class="panel-title"><i class="fa-solid fa-bullhorn" style="color:var(--accent-gold); margin-right:8px;"></i><span id="ntc-form-title">새 공지 쓰기</span></h2>
+                    <a href="https://monory.kr/community.html" target="_blank" rel="noopener" class="ss-updated" style="color:var(--accent-gold);">커뮤니티에서 보기 <i class="fa-solid fa-arrow-up-right-from-square"></i></a>
+                </div>
+                <form id="ntc-form" novalidate autocomplete="off">
+                    <label class="ss-wide" style="margin-top:0;">제목<input type="text" class="edit-input" id="ntc-title" maxlength="100" placeholder="예: [안내] 연말 운영 안내"></label>
+                    <label class="ss-wide">본문 (줄바꿈은 적은 그대로 보입니다)<textarea class="edit-textarea" id="ntc-content" rows="12" maxlength="5000"></textarea></label>
+                    <label class="pkgcfg-switch" style="margin-top:14px;"><input type="checkbox" id="ntc-pinned"> 목록 맨 위에 고정</label>
+                    <div id="ntc-msg" class="ss-msg" role="alert" hidden></div>
+                    <div class="ntc-actions">
+                        <button type="button" class="ss-ghost" id="ntc-cancel" onclick="ntcCancel()" hidden>수정 취소</button>
+                        <button type="submit" class="save-btn" id="ntc-save"><i class="fa-solid fa-check"></i> <span id="ntc-save-label">공지 등록</span></button>
+                    </div>
+                </form>
+            </div>
+            <div class="panel" style="margin-bottom:0;">
+                <div class="panel-header ss-head"><h2 class="panel-title">등록된 공지 <span id="ntc-count" class="ss-updated"></span></h2></div>
+                <div id="ntc-list"><p class="ss-updated">불러오는 중...</p></div>
+            </div>
+            <style>
+                #section-notices .edit-input, #section-notices .edit-textarea { margin:0; width:100%; box-sizing:border-box; font-size:0.92rem; line-height:1.6; }
+                .ntc-actions { display:flex; justify-content:flex-end; align-items:center; gap:12px; margin-top:16px; }
+                .ntc-actions [hidden] { display:none; }
+                .ntc-item { border:1px solid var(--border-color); border-radius:10px; padding:14px 16px; margin-bottom:10px; }
+                .ntc-item.editing { border-color:var(--accent-gold); }
+                .ntc-top { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-start; gap:10px; }
+                .ntc-title { flex:1 1 240px; min-width:0; font-weight:600; font-size:0.95rem; line-height:1.5; word-break:keep-all; overflow-wrap:anywhere; }
+                .ntc-pin { display:inline-block; margin-right:6px; padding:2px 8px; border-radius:6px; background:rgba(212,175,55,0.15); color:var(--accent-gold); font-size:0.74rem; }
+                .ntc-btns { display:flex; gap:6px; }
+                .ntc-btns button { border:1px solid var(--border-color); background:none; color:var(--text-secondary); border-radius:7px; padding:7px 11px; font-size:0.8rem; cursor:pointer; }
+                .ntc-btns button[data-act="del"] { color:#ef4444; border-color:rgba(239,68,68,0.35); }
+                .ntc-meta { margin-top:4px; font-size:0.78rem; color:var(--text-secondary); }
+                .ntc-item details { margin-top:8px; font-size:0.84rem; color:var(--text-secondary); }
+                .ntc-item summary { cursor:pointer; }
+                .ntc-body { margin-top:8px; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.6; color:var(--text-primary); }
+                @media (max-width: 700px) { #section-notices { padding:16px; } #section-notices .panel { padding:16px; } .ntc-actions .save-btn { flex:1; justify-content:center; } }
+            </style>
+        </div>
+
+        <!-- ============================
              사이트 설정 (정책·문구)
              저장: 정책·문구 → monory_config/site_settings, 기본 인원·공지 배너 → monory_config/packages (서버 요금 계산이 읽는 문서)
              ============================ -->
@@ -1772,6 +1819,7 @@
             document.getElementById('section-cleaning') && (document.getElementById('section-cleaning').style.display = 'none');
             document.getElementById('section-reviews') && (document.getElementById('section-reviews').style.display = 'none');
             document.getElementById('section-settings') && (document.getElementById('section-settings').style.display = 'none');
+            document.getElementById('section-notices') && (document.getElementById('section-notices').style.display = 'none');
             const mainContent = document.querySelector('.content-area:not([id])');
             if (mainContent) mainContent.style.display = 'none';
 
@@ -1805,6 +1853,9 @@
             } else if (name === 'reviews') {
                 document.getElementById('section-reviews').style.display = 'block';
                 loadReviewAdmin();
+            } else if (name === 'notices') {
+                document.getElementById('section-notices').style.display = 'block';
+                loadNoticesAdmin();
             } else if (name === 'settings') {
                 document.getElementById('section-settings').style.display = 'block';
             } else {
@@ -3435,7 +3486,7 @@
             const specialDays = {};
             Object.keys(pkgCfgSpecial).filter((k) => k >= todayYmd).sort().forEach((k) => { specialDays[k] = pkgCfgSpecial[k]; });
             const keep = adminPkgConfig;   // 사이트 설정에서 고치는 값
-            return { errors, config: { packages, notice: Object.assign({}, keep.notice), guests: Object.assign({}, keep.guests), specialDays, depositNote: keep.depositNote } };
+            return { errors, config: { packages, notice: Object.assign({}, keep.notice), guests: Object.assign({}, keep.guests), specialDays } };
         }
         // 저장 전에 무엇이 바뀌는지 한 번 보여 준다 (가격·시간은 실제 결제에 쓰이므로)
         function pkgCfgDiff(before, after) {
@@ -3467,7 +3518,6 @@
             Array.from(new Set(Object.keys(before.specialDays).concat(Object.keys(after.specialDays)))).filter((k) => k >= todayYmd).sort().forEach((k) => {
                 if (before.specialDays[k] !== after.specialDays[k]) out.push('요금 적용일 ' + k + ': ' + rateName(before.specialDays[k]) + ' → ' + rateName(after.specialDays[k]));
             });
-            if (before.depositNote !== after.depositNote) out.push('청소 보증금 안내 문구 변경');
             return out;
         }
         async function pkgCfgSave(e) {
@@ -3793,6 +3843,101 @@
             }, (err) => { console.warn('사이트 설정 로드 실패(기본값 사용):', err); ssEl('updated').textContent = '불러오지 못했습니다 (확정 기본값을 쓰는 중)'; });
         }
         document.addEventListener('DOMContentLoaded', () => initSiteSettings());
+
+        // ── 공지사항 관리 (커뮤니티 > 공지사항) ─────────────────────
+        // Firestore notices: { title, content, pinned, authorId, authorName, createdAt, updatedAt }. 누구나 읽고 관리자만 쓴다 (보안 규칙).
+        let ntcDocs = [], ntcUnsub = null, ntcEditId = null, ntcDirty = false;
+        const ntcEl = (id) => document.getElementById('ntc-' + id);
+        const ntcMs = (t) => (t && t.toMillis ? t.toMillis() : 0);
+        const ntcWhen = (t) => (t && t.toDate ? t.toDate().toLocaleString('ko-KR', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-');
+        function loadNoticesAdmin() {
+            if (ntcUnsub || typeof firebase === 'undefined') return;
+            ntcUnsub = firebase.firestore().collection('notices').onSnapshot((snap) => {
+                // 커뮤니티 화면과 같은 순서: 고정한 글 먼저, 그다음 최신순
+                ntcDocs = snap.docs.map((d) => Object.assign({}, d.data(), { _id: d.id }))
+                    .sort((a, b) => (b.pinned === true) - (a.pinned === true) || ntcMs(b.createdAt) - ntcMs(a.createdAt));
+                ntcRender();
+            }, (err) => {
+                console.error('공지 불러오기 실패:', err);
+                ntcUnsub = null;
+                ntcEl('list').innerHTML = '<p style="color:#fca5a5;">공지를 불러오지 못했습니다. 새로고침해 주세요.</p>';
+            });
+        }
+        function ntcRender() {
+            ntcEl('count').textContent = ntcDocs.length + '개';
+            ntcEl('list').innerHTML = ntcDocs.length ? ntcDocs.map((n) =>
+                '<div class="ntc-item' + (n._id === ntcEditId ? ' editing' : '') + '" data-id="' + escH(n._id) + '"><div class="ntc-top"><div class="ntc-title">'
+                + (n.pinned === true ? '<span class="ntc-pin"><i class="fa-solid fa-thumbtack"></i> 고정</span>' : '') + escH(n.title)
+                + '<div class="ntc-meta">등록 ' + escH(ntcWhen(n.createdAt)) + (n.updatedAt ? ' · 수정 ' + escH(ntcWhen(n.updatedAt)) : '') + '</div></div>'
+                + '<div class="ntc-btns"><button type="button" data-act="pin">' + (n.pinned === true ? '고정 해제' : '고정') + '</button><button type="button" data-act="edit">수정</button><button type="button" data-act="del">삭제</button></div></div>'
+                + '<details><summary>본문 보기</summary><div class="ntc-body">' + escH(n.content) + '</div></details></div>'
+            ).join('') : '<p class="ss-updated">등록된 공지가 없습니다.</p>';
+        }
+        function ntcMsg(text) { ntcEl('msg').textContent = text || ''; ntcEl('msg').hidden = !text; }
+        // n 이 있으면 그 공지를 고치는 화면, 없으면 새 공지 화면
+        function ntcFill(n) {
+            ntcEditId = n ? n._id : null;
+            ntcEl('title').value = n ? n.title || '' : '';
+            ntcEl('content').value = n ? n.content || '' : '';
+            ntcEl('pinned').checked = !!n && n.pinned === true;
+            ntcEl('form-title').textContent = n ? '공지 수정' : '새 공지 쓰기';
+            ntcEl('save-label').textContent = n ? '수정 저장' : '공지 등록';
+            ntcEl('cancel').hidden = !n;
+            ntcDirty = false;
+            ntcMsg('');
+            ntcRender();
+        }
+        const ntcLeaveOk = () => !ntcDirty || confirm('저장하지 않은 내용이 있습니다. 버리고 계속할까요?');
+        function ntcCancel() { if (ntcLeaveOk()) ntcFill(null); }
+        async function ntcSave(e) {
+            e.preventDefault();
+            const title = ntcEl('title').value.trim(), content = ntcEl('content').value.trim(), pinned = ntcEl('pinned').checked;
+            if (!title || !content) { ntcMsg('제목과 본문을 모두 적어 주세요.'); return; }
+            ntcMsg('');
+            const col = firebase.firestore().collection('notices'), btn = ntcEl('save'), user = firebase.auth().currentUser, editing = ntcEditId;
+            btn.disabled = true;
+            try {
+                if (editing) await col.doc(editing).update({ title, content, pinned, updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
+                else await col.add({ title, content, pinned, authorId: user ? String(user.uid) : '', authorName: '모노리', createdAt: firebase.firestore.Timestamp.now() });
+                ntcFill(null);
+                adminToast(editing ? '공지를 수정했습니다. 커뮤니티에 바로 반영됩니다.' : '공지를 등록했습니다. 커뮤니티에 바로 보입니다.', { type: 'ok' });
+            } catch (err) {
+                console.error(err);
+                ntcMsg('저장하지 못했습니다: ' + (err.code === 'permission-denied' ? '관리자 권한이 없습니다. 다시 로그인해 주세요.' : err.code === 'not-found' ? '이미 삭제된 공지입니다.' : (err.message || err)));
+            } finally { btn.disabled = false; }
+        }
+        async function ntcAct(id, act) {
+            const n = ntcDocs.find((x) => x._id === id);
+            if (!n) return;
+            if (act === 'edit') {
+                if (!ntcLeaveOk()) return;
+                ntcFill(n);
+                ntcEl('editor').scrollIntoView({ block: 'start', behavior: 'smooth' });
+                return;
+            }
+            const ref = firebase.firestore().collection('notices').doc(id);
+            try {
+                if (act === 'pin') {
+                    await ref.update({ pinned: n.pinned !== true });
+                    if (id === ntcEditId) ntcEl('pinned').checked = n.pinned !== true;
+                    adminToast(n.pinned === true ? '고정을 해제했습니다.' : '맨 위에 고정했습니다.', { type: 'ok' });
+                } else if (act === 'del') {
+                    if (!confirm('이 공지를 삭제할까요? 되돌릴 수 없습니다.\n\n' + (n.title || ''))) return;
+                    await ref.delete();
+                    if (id === ntcEditId) ntcFill(null);
+                    adminToast('공지를 삭제했습니다.', { type: 'ok' });
+                }
+            } catch (err) { console.error(err); adminToast('처리하지 못했습니다: ' + (err.message || err), { type: 'error' }); }
+        }
+        document.addEventListener('DOMContentLoaded', () => {
+            ntcEl('form').addEventListener('submit', ntcSave);
+            ntcEl('form').addEventListener('input', () => { ntcDirty = true; });
+            ntcEl('list').addEventListener('click', (ev) => {
+                const b = ev.target.closest('button[data-act]');
+                if (b) ntcAct(b.closest('.ntc-item').dataset.id, b.dataset.act);
+            });
+            window.addEventListener('beforeunload', (ev) => { if (ntcDirty) { ev.preventDefault(); ev.returnValue = ''; } });
+        });
 
         // ── 외부 예약 막기 ─────────────────────────────────────────
         // booked_slots 에 external=true 문서를 넣으면 모노리 사이트 달력과 결제 직전 서버 검사가 그 시간을 "마감"으로 본다.
