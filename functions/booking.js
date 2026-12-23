@@ -8,6 +8,7 @@
 const admin = require("firebase-admin");
 const packages = require("./packages");
 const settings = require("./site-settings");
+const slots = require("./slots");
 
 // ── 패키지 시간·요금은 packages.js 에서 정한다 (관리자 페이지에서 저장한 monory_config/packages, 없으면 기본값) ──
 // 최대 인원·청소 대행 요금은 site-settings.js 에서 정한다 (관리자 페이지 > 사이트 설정: monory_config/site_settings, 없으면 기본값)
@@ -269,10 +270,27 @@ async function createIntent(db, { uid, input, nowMs = Date.now(), memberName = n
     return { merchantUid, amount: q.amount, pointUsed: q.pointUse, quote: q, intent };
 }
 
+// 여러 결제가 한꺼번에 확정되면 서로 기다리다 한쪽 트랜잭션이 끊길 수 있다. 그때는 잠깐 쉬었다가 처음부터 다시 한다.
+// (이미 저장된 예약이면 "exists" 로 끝나므로 다시 해도 예약이 두 번 생기지 않는다)
+async function runBookingTransaction(db, work) {
+    for (let i = 0; ; i++) {
+        try {
+            return await db.runTransaction(work, { maxAttempts: 8 });
+        } catch (e) {
+            const busy = [4, 10, 14].includes(e.code) || (e.code === 3 && /transaction/i.test(e.message || ""));   // 시간 초과·충돌·일시 오류·끊긴 트랜잭션
+            if (!busy || i >= 5) throw e;
+            await new Promise((r) => setTimeout(r, 200 * (i + 1) + Math.random() * 300));
+        }
+    }
+}
+
 // ── 결제 후: 저장해 둔 예약 내용으로 예약 문서 만들기 ──
 // payment: 포트원에서 서버가 직접 조회한 결제(무료 예약이면 null). 결과로 "무슨 일이 있었는지"만 돌려준다.
-//   created / exists / no-intent / not-owner / payment-invalid / amount-mismatch / conflict
-async function finalizeIntent(db, { merchantUid, uid = null, impUid = null, payment = null, nowMs = Date.now() }) {
+//   created / exists / no-intent / not-owner / payment-invalid / amount-mismatch / hold-lost / coupon-used / conflict
+//
+// 겹침·쿠폰·포인트 확인과 예약 저장을 한 트랜잭션으로 묶는다 (2026-12-23).
+// 예전에는 확인한 뒤 따로 저장해서, 거의 동시에 결제하면 같은 시간에 두 예약이 들어가거나 쿠폰 한 장이 여러 번 쓰일 수 있었다.
+async function finalizeIntent(db, { merchantUid, uid = null, payment = null, nowMs = Date.now() }) {
     const intentRef = db.collection("booking_intents").doc(String(merchantUid));
     const snap = await intentRef.get();
     if (!snap.exists) return { result: "no-intent" };
@@ -288,20 +306,35 @@ async function finalizeIntent(db, { merchantUid, uid = null, impUid = null, paym
         if (Number(payment.amount) !== it.amount) return { result: "amount-mismatch", paid: Number(payment.amount), expected: it.amount, impUid: payment.imp_uid };
         resId = payment.imp_uid;
     }
+    const now = admin.firestore.Timestamp.fromMillis(nowMs);
     const resRef = db.collection("reservations").doc(resId);
-    if ((await resRef.get()).exists) return { result: "exists", id: resId };
+    const lockRef = db.collection("system_state").doc("booking_lock");   // 예약 확정은 한 번에 하나씩 (모든 확정이 이 문서를 거친다)
+    const couponRef = it.usedCoupon && it.usedCoupon.id
+        ? db.collection("members").doc(String(it.uid)).collection("coupons").doc(it.usedCoupon.id) : null;
+    const holdRef = it.pointUsed > 0 ? db.collection("point_holds").doc(String(merchantUid)) : null;
 
-    // 사용하기로 한 포인트가 아직 차감된 상태인지 확인 (그 사이 복구됐다면 이 결제는 예약으로 인정하지 않는다)
-    if (it.pointUsed > 0) {
-        const hold = await db.collection("point_holds").doc(merchantUid).get();
-        if (!hold.exists || hold.data().status === "released") return { result: "hold-lost", id: resId };
-    }
+    const out = await runBookingTransaction(db, async (tx) => {
+        await tx.get(lockRef);
+        const saved = await tx.get(resRef);
+        // 같은 결제를 웹훅과 브라우저가 함께 처리해도 예약은 하나만 생긴다
+        if (saved.exists) return { result: "exists", id: resId };
 
-    // 결제하는 사이 다른 예약이 들어왔는지 한 번 더 확인
-    if (hasConflict(await loadSlots(db), it.dateParts, it.range)) return { result: "conflict", id: resId, impUid: free ? null : resId };
+        // 사용하기로 한 포인트가 아직 차감된 상태인지 확인 (그 사이 복구됐다면 이 결제는 예약으로 인정하지 않는다)
+        if (holdRef) {
+            const hold = await tx.get(holdRef);
+            const h = hold.exists ? hold.data() : null;
+            if (!h || h.status === "released" || String(h.uid) !== String(it.uid) || h.amount !== it.pointUsed) return { result: "hold-lost", id: resId };
+        }
+        // 쿠폰이 아직 사용 전인지 확인 (결제창을 여러 개 띄워 같은 쿠폰을 거듭 쓰는 것을 막는다)
+        if (couponRef) {
+            const c = await tx.get(couponRef);
+            if (!c.exists || c.data().status !== "active" || c.data().isUsed === true) return { result: "coupon-used", id: resId, impUid: free ? null : resId };
+        }
+        // 결제하는 사이 다른 예약이 들어왔는지 한 번 더 확인
+        const slotSnap = await tx.get(db.collection("booked_slots"));
+        if (hasConflict(slotSnap.docs.map((d) => d.data()), it.dateParts, it.range)) return { result: "conflict", id: resId, impUid: free ? null : resId };
 
-    try {
-        await resRef.create({
+        const reservation = {
             ...it.reservation,
             approvalStatus: "pending",
             pointUsed: it.pointUsed || 0,
@@ -311,28 +344,28 @@ async function finalizeIntent(db, { merchantUid, uid = null, impUid = null, paym
             merchantUid,
             status: "paid",
             source: "server",
-            createdAt: admin.firestore.Timestamp.fromMillis(nowMs),
-        });
-    } catch (e) {
-        if (e.code === 6 || /already exists/i.test(e.message)) return { result: "exists", id: resId };
-        throw e;
-    }
+            createdAt: now,
+        };
+        tx.create(resRef, reservation);
+        // 예약된 시간을 바로 함께 적는다. 다음 확정이 이 예약을 반드시 보게 된다 (같은 내용을 syncBookedSlot 도 뒤이어 맞춘다)
+        const slot = slots.slotFromReservation(reservation);
+        if (slot) tx.set(db.collection("booked_slots").doc(slots.slotId(resId)), { ...slot, updatedAt: now });
+        if (couponRef) tx.update(couponRef, { status: "used", isUsed: true, usedAt: now });
+        if (holdRef) tx.update(holdRef, { status: "confirmed" });
+        if (it.refund && it.refund.account) {
+            tx.set(db.collection("reservation_private").doc(resId), {
+                reservationId: resId, kakaoUid: Number(it.uid),
+                bank: it.refund.bank, account: it.refund.account, holder: it.refund.holder,
+                createdAt: now,
+            });
+        }
+        tx.set(intentRef, { status: "done", refund: admin.firestore.FieldValue.delete(), reservationId: resId }, { merge: true });
+        tx.set(lockRef, { lastReservationId: resId, updatedAt: now });
+        return { result: "created", id: resId };
+    });
+    if (out.result !== "created") return out;
 
     const warn = (what) => (e) => console.warn(`예약 후처리 실패(${what}):`, merchantUid, e.message);
-    if (it.usedCoupon && it.usedCoupon.id) {
-        await db.collection("members").doc(String(it.uid)).collection("coupons").doc(it.usedCoupon.id)
-            .update({ status: "used", isUsed: true, usedAt: admin.firestore.Timestamp.fromMillis(nowMs) }).catch(warn("쿠폰"));
-    }
-    if (it.pointUsed > 0) {
-        await db.collection("point_holds").doc(merchantUid).update({ status: "confirmed" }).catch(warn("포인트"));
-    }
-    if (it.refund && it.refund.account) {
-        await db.collection("reservation_private").doc(resId).set({
-            reservationId: resId, kakaoUid: Number(it.uid),
-            bank: it.refund.bank, account: it.refund.account, holder: it.refund.holder,
-            createdAt: admin.firestore.Timestamp.fromMillis(nowMs),
-        }).catch(warn("환급계좌"));
-    }
     // 고객이 "다음 예약에 쓰도록 저장"을 선택했으면 이름·연락처·방문 경로·환급 계좌를 본인 전용 문서에 저장한다.
     // 선택하지 않았다면 이전에 저장해 둔 정보는 삭제한다(저장 해제). 이 문서는 본인과 서버만 접근한다.
     const profileRef = db.collection("members").doc(String(it.uid)).collection("booking_profile").doc("default");
@@ -346,8 +379,7 @@ async function finalizeIntent(db, { merchantUid, uid = null, impUid = null, paym
     } else {
         await profileRef.delete().catch(warn("저장 정보 삭제"));
     }
-    await intentRef.update({ status: "done", refund: admin.firestore.FieldValue.delete(), reservationId: resId }).catch(warn("intent"));
-    return { result: "created", id: resId };
+    return out;
 }
 
 module.exports = {

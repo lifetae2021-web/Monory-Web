@@ -333,14 +333,23 @@ async function refundUnbookable(db, { merchantUid, payment, reason, detail }) {
             const resp = await axios.post("https://api.iamport.kr/payments/cancel",
                 { imp_uid: impUid, reason, checksum: Number(payment.amount) }, { headers: { Authorization: `Bearer ${token}` } });
             refunded = resp.data.code === 0;
+            // 웹훅과 브라우저가 함께 처리하면 한쪽이 이미 환불해 두었을 수 있다. 실제로 취소돼 있으면 환불된 것으로 본다
+            if (!refunded) {
+                const p = await getPortonePayment(impUid, token);
+                refunded = Number(p.cancel_amount) > 0 && Number(p.cancel_amount) >= Number(p.amount);
+            }
+            if (!refunded) console.error("자동 환불 실패:", impUid, resp.data.message);
         } catch (e) { console.error("자동 환불 실패:", impUid, e.response ? JSON.stringify(e.response.data) : e.message); }
     }
     await points.releaseHold(db, { merchantUid, rate: 1, memo: "예약 불가로 포인트 복구" }).catch(() => {});
     await db.collection("booking_intents").doc(merchantUid).update({ status: refunded || !impUid ? "refunded" : "refund_failed", refund: admin.firestore.FieldValue.delete() }).catch(() => {});
-    await db.collection("payment_alerts").doc(impUid || merchantUid).set({
+    const alertRef = db.collection("payment_alerts").doc(impUid || merchantUid);
+    const prev = await alertRef.get();
+    await alertRef.set({
         impUid: impUid || null, merchantUid, amount: payment ? Number(payment.amount) : 0, reason, detail: detail || null,
         autoRefunded: refunded, createdAt: admin.firestore.FieldValue.serverTimestamp(),
     }, { merge: true });
+    if (refunded && prev.exists && prev.data().autoRefunded === true) return refunded;   // 같은 환불을 두 번 알리지 않는다
     await pushTelegram(`⚠️ [모노리] 예약 자동 처리 실패\n사유: ${reason}\n주문번호 ${merchantUid}\n${refunded ? "결제는 자동 전액 환불되었습니다." : impUid ? "자동 환불 실패! 포트원에서 직접 환불해 주세요." : "결제 전 단계였습니다."}`);
     return refunded;
 }
@@ -358,6 +367,8 @@ async function settleBooking(db, { merchantUid, uid = null, payment = null }) {
         await refundUnbookable(db, { merchantUid, payment, reason: "결제 금액 불일치", detail: `결제 ${r.paid}원 / 서버 계산 ${r.expected}원` });
     } else if (r.result === "hold-lost") {
         await refundUnbookable(db, { merchantUid, payment, reason: "사용하기로 한 포인트가 이미 복구되어 예약을 확정할 수 없음" });
+    } else if (r.result === "coupon-used") {
+        await refundUnbookable(db, { merchantUid, payment, reason: "이미 다른 예약에 사용한 쿠폰이라 예약을 확정할 수 없음" });
     } else if (r.result === "conflict") {
         await refundUnbookable(db, { merchantUid, payment, reason: "결제 중 같은 시간에 다른 예약이 먼저 확정됨" });
     }
@@ -392,6 +403,7 @@ exports.confirmBooking = onCall({ secrets: [...SECRETS, ...TELEGRAM_SECRETS] }, 
             "payment-invalid": "결제가 완료되지 않았습니다.",
             "amount-mismatch": "결제 금액이 올바르지 않아 자동 환불 처리되었습니다. 다시 시도해 주세요.",
             "hold-lost": "포인트 사용 상태가 변경되어 결제가 자동 환불되었습니다. 다시 예약해 주세요.",
+            "coupon-used": "이미 다른 예약에 사용한 쿠폰이라 결제가 자동 환불되었습니다. 쿠폰 없이 다시 예약해 주세요.",
             "conflict": "결제하는 사이 같은 시간에 다른 예약이 먼저 확정되어 결제가 자동 환불되었습니다. 다른 시간으로 다시 예약해 주세요.",
         }[r.result] || "예약을 확정하지 못했습니다.";
         throw new HttpsError("failed-precondition", msg);
@@ -508,7 +520,7 @@ exports.releasePoints = onCall(async (request) => {
     }
     const saved = await db.collection("reservations").where("merchantUid", "==", merchantUid).limit(1).get();
     if (!saved.empty) return { success: true, restored: 0 }; // 결제가 완료된 건은 취소 흐름으로만 복구
-    const r = await points.releaseHold(db, { merchantUid, rate: 1, memo: "결제 취소로 포인트 복구" });
+    const r = await points.releaseHold(db, { merchantUid, rate: 1, memo: "결제 취소로 포인트 복구", onlyHeld: true });
     return { success: true, restored: r.restored };
 });
 
@@ -575,7 +587,7 @@ exports.releaseStalePointHolds = onSchedule("every 30 minutes", async () => {
         if (!saved.empty) {
             await doc.ref.update({ status: "confirmed" });
         } else {
-            await points.releaseHold(db, { merchantUid: doc.id, rate: 1, memo: "결제 미완료로 포인트 자동 복구" })
+            await points.releaseHold(db, { merchantUid: doc.id, rate: 1, memo: "결제 미완료로 포인트 자동 복구", onlyHeld: true })
                 .catch((e) => console.warn("포인트 자동 복구 실패:", doc.id, e.message));
         }
     }

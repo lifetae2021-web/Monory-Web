@@ -5,7 +5,7 @@
   "description": "Premium Party Room Monory",
   "private": true,
   "devDependencies": {
-    "vite": "^8.3.4"
+    "vite": "^8.4.5"
   },
   "scripts": {
     "dev": "vite",

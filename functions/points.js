@@ -73,14 +73,15 @@ async function reservePoints(db, { uid, merchantUid, amount, nowMs = Date.now() 
 
 // 선차감 포인트 복구. rate(0~1)만큼만 돌려주고 나머지는 소멸(환불 규정 비례).
 // 이미 released 이면 아무것도 하지 않는다(멱등).
-async function releaseHold(db, { merchantUid, rate = 1, memo = "포인트 사용 취소", nowMs = Date.now() }) {
+// onlyHeld: 결제가 끝나지 않은(held) 건만 돌려준다. 예약 확정과 거의 동시에 불려도 확정된 예약의 포인트는 건드리지 않는다
+async function releaseHold(db, { merchantUid, rate = 1, memo = "포인트 사용 취소", onlyHeld = false, nowMs = Date.now() }) {
     const holdRef = db.collection("point_holds").doc(merchantUid);
 
     return db.runTransaction(async (tx) => {
         const hold = await tx.get(holdRef);
         if (!hold.exists) return { restored: 0 };
         const h = hold.data();
-        if (h.status === "released") return { restored: 0 };
+        if (h.status === "released" || (onlyHeld && h.status !== "held")) return { restored: 0 };
 
         let remainingToRestore = Math.floor(h.amount * rate);
         const restoredTotal = remainingToRestore;

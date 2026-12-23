@@ -3230,10 +3230,18 @@
             return snap.ref.getDownloadURL();
         }
         // 후기에서 빠진 사진 파일을 저장소에서도 지운다. 못 지워도 후기 저장은 그대로 둔다.
-        function rvmPhotoDelete(urls) {
+        //  - 후기에 적힌 주소는 글쓴이가 넣은 값이다. reviews 폴더의 파일이고 다른 후기가 쓰지 않는 사진일 때만 지운다
+        //    (후기에 대표 사진이나 남의 후기 사진 주소를 적어 두고, 관리자가 그 후기를 지울 때 함께 지워지게 하는 것을 막는다)
+        //  - exceptId: 지금 고치거나 지우는 후기 (자기 자신은 '다른 후기'로 치지 않는다)
+        function rvmPhotoPath(u) { try { return firebase.storage().refFromURL(u).fullPath; } catch (e) { return ''; } }
+        function rvmPhotoDelete(urls, exceptId) {
+            const used = new Set();
+            rvmDocs.forEach((r) => { if (r._id !== exceptId) (Array.isArray(r.photoUrls) ? r.photoUrls : [r.photoUrl]).forEach((u) => { const p = u && rvmPhotoPath(u); if (p) used.add(p); }); });
             return Promise.all((urls || []).map((u) => {
-                try { photoDeleteThumb(u); return firebase.storage().refFromURL(u).delete().catch((e) => console.warn('사진 파일 삭제 실패', e.code)); }
-                catch (e) { return null; }
+                const path = rvmPhotoPath(u);
+                if (!/^reviews\/[^/]+$/.test(path) || used.has(path)) { console.warn('후기 사진이 아니거나 다른 후기가 쓰는 사진이라 지우지 않았습니다'); return null; }
+                photoDeleteThumb(u);
+                return firebase.storage().ref(path).delete().catch((e) => console.warn('사진 파일 삭제 실패', e.code));
             }));
         }
         function loadReviewAdmin() {
@@ -3243,6 +3251,13 @@
             if (rvmUnsub || typeof firebase === 'undefined') return;
             document.getElementById('rvm-form').addEventListener('submit', rvmSave);
             document.getElementById('rvm-file').addEventListener('change', rvmPhotoPick);
+            // 글 번호는 작성자가 정할 수 있는 값이라 onclick 글자에 넣지 않고 여기서 연결한다 (숨겨 둔 코드가 실행되지 않게, 2026-12-23)
+            document.getElementById('rvm-list').addEventListener('click', (ev) => {
+                const b = ev.target.closest('.rvm-actions button');
+                if (!b) return;
+                const id = b.parentElement.dataset.id;
+                if (b.dataset.act === 'edit') rvmEdit(id); else rvmDelete(id);
+            });
             rvmUnsub = firebase.firestore().collection('reviews').orderBy('createdAt', 'desc').onSnapshot((snap) => {
                 rvmDocs = snap.docs.map((d) => Object.assign({ _id: d.id }, d.data()));
                 rvmRender();
@@ -3267,9 +3282,9 @@
                     + '<span style="color:var(--text-secondary);">' + rvmDateStr(r.createdAt) + '</span>'
                     + (r.external ? '<span class="rvm-tag">' + rvmEsc(r.source || '직접 등록') + '</span>' : '<span class="rvm-tag member">회원 후기</span>')
                     + (photos ? '<span style="color:var(--text-secondary); font-size:0.8rem;"><i class="fa-regular fa-images"></i> ' + photos + '</span>' : '')
-                    + '<span class="rvm-actions"><button type="button" onclick="rvmEdit(\'' + rvmEsc(r._id) + '\')">수정</button><button type="button" class="del" onclick="rvmDelete(\'' + rvmEsc(r._id) + '\')">삭제</button></span>'
+                    + '<span class="rvm-actions" data-id="' + rvmEsc(r._id) + '"><button type="button" data-act="edit">수정</button><button type="button" class="del" data-act="del">삭제</button></span>'
                     + '</div><p class="rvm-text">' + rvmEsc(r.content) + '</p>'
-                    + (photos ? '<div class="rvm-item-photos">' + r.photoUrls.map((u) => '<a href="' + rvmEsc(u) + '" target="_blank" rel="noopener"><img src="' + rvmEsc(u) + '" alt="" loading="lazy"></a>').join('') + '</div>' : '')
+                    + (photos ? '<div class="rvm-item-photos">' + r.photoUrls.map((u) => '<a href="' + safeUrl(u) + '" target="_blank" rel="noopener"><img src="' + safeUrl(u) + '" alt="" loading="lazy"></a>').join('') + '</div>' : '')
                     + '</div>';
             }).join('');
         }
@@ -3341,7 +3356,7 @@
                     if (editing.photoUrl) patch.photoUrl = firebase.firestore.FieldValue.delete();
                     await col.doc(rvmEditId).update(patch);
                     uploaded.length = 0;
-                    rvmPhotoDelete(before.filter((u) => !photoUrls.includes(u)));
+                    rvmPhotoDelete(before.filter((u) => !photoUrls.includes(u)), editing._id);
                     rvmReset();
                     rvmMsg('수정했습니다.', true);
                 } else {
@@ -3365,7 +3380,7 @@
             if (!confirm(kind + '를 삭제할까요? 삭제하면 되돌릴 수 없습니다.\n\n' + (r.authorName || '-') + ' · ' + rvmDateStr(r.createdAt) + '\n' + String(r.content || '').slice(0, 80))) return;
             try {
                 await firebase.firestore().collection('reviews').doc(id).delete();
-                rvmPhotoDelete(Array.isArray(r.photoUrls) && r.photoUrls.length ? r.photoUrls : (r.photoUrl ? [r.photoUrl] : []));
+                rvmPhotoDelete(Array.isArray(r.photoUrls) && r.photoUrls.length ? r.photoUrls : (r.photoUrl ? [r.photoUrl] : []), id);
                 if (rvmEditId === id) rvmReset();
                 rvmMsg('삭제했습니다.', true);
             } catch (err) {
@@ -3531,8 +3546,7 @@
             btn.disabled = true;
             try {
                 await firebase.firestore().collection('monory_config').doc('packages').set(Object.assign({}, config, {
-                    updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
-                    updatedBy: (firebase.auth().currentUser && (firebase.auth().currentUser.email || firebase.auth().currentUser.uid)) || null,
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp(),   // 누구나 읽는 문서라 저장한 관리자 이메일·번호는 남기지 않는다
                 }));
                 pkgCfgDirty = false;
                 pkgCfgMsg('저장했습니다. 사이트에 바로 반영됩니다.\n' + changes.join('\n'), true);
@@ -3753,7 +3767,6 @@
 
         function ssMsg(text) { const el = ssEl('msg'); if (el) { el.textContent = text || ''; el.hidden = !text; } }
         function ssState() { const el = ssEl('state'); if (el) el.innerHTML = ssDirty ? '<span style="color:#f59e0b;"><i class="fa-solid fa-circle" style="font-size:0.5rem;vertical-align:2px;"></i> 저장하지 않은 변경이 있습니다</span>' : ''; }
-        function ssWho() { const u = firebase.auth().currentUser; return (u && (u.email || u.uid)) || null; }
 
         async function ssSave(e) {
             e.preventDefault();
@@ -3765,7 +3778,7 @@
             const less = r.site.freeCancelHours < adminSite.freeCancelHours ? '\n\n⚠ 무료취소 시간을 줄입니다. 적용 7일 전에 공지했는지 확인해 주세요.' : '';
             if (!confirm('아래 내용을 저장할까요? 저장하면 사이트와 서버 계산에 바로 반영됩니다.\n\n' + changes.join('\n') + less)) return;
             const btn = ssEl('save'), db = firebase.firestore(), cfg = db.collection('monory_config'), batch = db.batch();
-            const stamp = { updatedAt: firebase.firestore.FieldValue.serverTimestamp(), updatedBy: ssWho() };
+            const stamp = { updatedAt: firebase.firestore.FieldValue.serverTimestamp() };   // 누구나 읽는 문서라 저장한 관리자 이메일·번호는 남기지 않는다
             batch.set(cfg.doc(MonorySettings.DOC), Object.assign({}, r.site, stamp));
             // 기본 인원·공지가 바뀐 때만 패키지 문서를 건드린다 (패키지 시간·요금은 그대로 두는 부분 저장)
             if (JSON.stringify([adminPkgConfig.guests, adminPkgConfig.notice]) !== JSON.stringify([r.guests, r.notice])) {
@@ -3845,7 +3858,8 @@
         document.addEventListener('DOMContentLoaded', () => initSiteSettings());
 
         // ── 공지사항 관리 (커뮤니티 > 공지사항) ─────────────────────
-        // Firestore notices: { title, content, pinned, authorId, authorName, createdAt, updatedAt }. 누구나 읽고 관리자만 쓴다 (보안 규칙).
+        // Firestore notices: { title, content, pinned, authorName, createdAt, updatedAt }. 누구나 읽고 관리자만 쓴다 (보안 규칙).
+        // 누구나 읽는 문서라 글쓴 관리자의 회원번호는 남기지 않는다.
         let ntcDocs = [], ntcUnsub = null, ntcEditId = null, ntcDirty = false;
         const ntcEl = (id) => document.getElementById('ntc-' + id);
         const ntcMs = (t) => (t && t.toMillis ? t.toMillis() : 0);
@@ -3894,11 +3908,11 @@
             const title = ntcEl('title').value.trim(), content = ntcEl('content').value.trim(), pinned = ntcEl('pinned').checked;
             if (!title || !content) { ntcMsg('제목과 본문을 모두 적어 주세요.'); return; }
             ntcMsg('');
-            const col = firebase.firestore().collection('notices'), btn = ntcEl('save'), user = firebase.auth().currentUser, editing = ntcEditId;
+            const col = firebase.firestore().collection('notices'), btn = ntcEl('save'), editing = ntcEditId;
             btn.disabled = true;
             try {
                 if (editing) await col.doc(editing).update({ title, content, pinned, updatedAt: firebase.firestore.FieldValue.serverTimestamp() });
-                else await col.add({ title, content, pinned, authorId: user ? String(user.uid) : '', authorName: '모노리', createdAt: firebase.firestore.Timestamp.now() });
+                else await col.add({ title, content, pinned, authorName: '모노리', createdAt: firebase.firestore.Timestamp.now() });
                 ntcFill(null);
                 adminToast(editing ? '공지를 수정했습니다. 커뮤니티에 바로 반영됩니다.' : '공지를 등록했습니다. 커뮤니티에 바로 보입니다.', { type: 'ok' });
             } catch (err) {
@@ -6757,16 +6771,16 @@
                 
                 let iconClass = 'icon-new';
                 let icon = '<i class="fa-solid fa-plus"></i>';
-                let message = `<strong>${res.guestName || '익명'}</strong> 님의 새로운 예약이 발생했습니다.`;
+                let message = `<strong>${escH(res.guestName || '익명')}</strong> 님의 새로운 예약이 발생했습니다.`;
                 
                 if (res.status === 'Cancelled') {
                     iconClass = 'icon-cancel';
                     icon = '<i class="fa-solid fa-xmark"></i>';
-                    message = `<strong>${res.guestName || '익명'}</strong> 님의 예약이 취소되었습니다.`;
+                    message = `<strong>${escH(res.guestName || '익명')}</strong> 님의 예약이 취소되었습니다.`;
                 } else if (res.status === 'Completed') {
                     iconClass = 'icon-update';
                     icon = '<i class="fa-solid fa-check"></i>';
-                    message = `<strong>${res.guestName || '익명'}</strong> 님의 예약이 완료 처리되었습니다.`;
+                    message = `<strong>${escH(res.guestName || '익명')}</strong> 님의 예약이 완료 처리되었습니다.`;
                 }
 
                 const item = document.createElement('div');
@@ -7079,11 +7093,9 @@
 
         function clSave() {
             const text = document.getElementById('cl-editor').value.replace(/\s+$/, '');
-            const user = firebase.auth().currentUser;
             firebase.firestore().collection('monory_config').doc('cleaning_manual').set({
                 text,
-                updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
-                updatedBy: (user && (user.displayName || user.email)) || '',
+                updatedAt: firebase.firestore.FieldValue.serverTimestamp(),   // 누구나 읽는 문서라 저장한 관리자 이름·이메일은 남기지 않는다
             }).then(() => {
                 _clText = text;
                 _clEditing = false;

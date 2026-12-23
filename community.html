@@ -246,8 +246,8 @@
             <button class="modal-close" onclick="closeWriteModal()">&times;</button>
             <h2 id="modal-title" style="color:var(--accent-gold); margin-bottom: 20px;">게시글 작성</h2>
             
-            <input type="text" id="write-title" class="comm-input" placeholder="제목을 입력하세요">
-            <textarea id="write-content" class="comm-input" style="height: 200px; resize:none;" placeholder="내용을 작성해 주세요."></textarea>
+            <input type="text" id="write-title" class="comm-input" maxlength="100" placeholder="제목을 입력하세요">
+            <textarea id="write-content" class="comm-input" maxlength="5000" style="height: 200px; resize:none;" placeholder="내용을 작성해 주세요."></textarea>
             
             <div id="qnaPasswordSection" style="display:none; margin-bottom:15px;">
                 <label style="display:block; color:#aaa; font-size:0.9rem; margin-bottom:8px;">비밀번호 (4자리 숫자)</label>
@@ -449,18 +449,9 @@
                         div.className = 'post-card' + (isNotice ? '' : ' is-inquiry');
                         div.id = 'post-' + doc.id;
 
-                        let actionButtons = '';
-                        if (collectionName === 'inquiries') {
-                            actionButtons = `
-                                <div class="post-actions">
-                                    <button class="action-btn" onclick="requestInquiryAction('${doc.id}', 'edit')"><i class="fa-solid fa-pen-to-square"></i> 수정</button>
-                                    <button class="action-btn delete" onclick="requestInquiryAction('${doc.id}', 'delete')"><i class="fa-solid fa-trash-can"></i> 삭제</button>
-                                </div>
-                            `;
-                        }
-
+                        // 글 번호(doc.id)는 작성자가 정할 수 있는 값이라 HTML 문자열에 넣지 않는다. 숨겨 둔 코드가 실행될 수 있다 (2026-12-23)
                         div.innerHTML = `
-                            <div class="post-header" onclick="handlePostClick('${doc.id}', '${collectionName}')">
+                            <div class="post-header">
                                 <div class="post-title">${badge}${lockIcon}${escH(data.title)}</div>
                                 <div class="post-meta">
                                     <span><i class="fa-solid fa-user" style="font-size:0.8rem; margin-right:4px;"></i>${authorDisplay}</span>
@@ -468,14 +459,22 @@
                                     <i class="fa-solid fa-chevron-down" style="font-size:0.8rem; margin-left:10px;"></i>
                                 </div>
                             </div>
-                            <div class="post-content" id="content-${doc.id}"></div>
+                            <div class="post-content"></div>
                         `;
                         container.appendChild(div);
 
-                        // Content section inside div need buttons if it's inquiry
                         const contentDiv = div.querySelector('.post-content');
-                        div.addEventListener('contentLoaded', (e) => {
-                            if(actionButtons) contentDiv.innerHTML += actionButtons;
+                        contentDiv.id = 'content-' + doc.id;
+                        div.querySelector('.post-header').addEventListener('click', () => handlePostClick(doc.id, collectionName));
+                        // 문의는 본문을 펼치면 아래에 수정·삭제 버튼을 붙인다
+                        div.addEventListener('contentLoaded', () => {
+                            if (collectionName !== 'inquiries') return;
+                            contentDiv.insertAdjacentHTML('beforeend', `
+                                <div class="post-actions">
+                                    <button class="action-btn" data-act="edit"><i class="fa-solid fa-pen-to-square"></i> 수정</button>
+                                    <button class="action-btn delete" data-act="delete"><i class="fa-solid fa-trash-can"></i> 삭제</button>
+                                </div>`);
+                            contentDiv.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', (ev) => { ev.stopPropagation(); requestInquiryAction(doc.id, b.dataset.act); }));
                         });
                     });
                 }, (error) => {
@@ -503,7 +502,6 @@
         }
 
         function requestInquiryAction(postId, action) {
-            event.stopPropagation();
             targetPostId = postId;
             pendingAction = action;
             openPasswordModal();
@@ -668,6 +666,10 @@
 
                 if (currentTab === 'inquiries') {
                     postData.password = password;
+                } else {
+                    // 공지는 누구나 읽는 글이라 관리자의 회원번호·카카오 이름을 남기지 않는다
+                    delete postData.authorId;
+                    postData.authorName = '모노리';
                 }
 
                 if (isEditMode && targetPostId) {

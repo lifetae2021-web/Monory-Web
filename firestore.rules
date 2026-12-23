@@ -58,6 +58,11 @@ service cloud.firestore {
             || (data.authorId is string && data.authorId == request.auth.uid));
     }
 
+    // 글 번호(문서 ID)로 쓸 수 있는 글자. 번호는 작성자가 정할 수 있고 화면에도 쓰이므로, 코드를 숨기지 못하게 제한한다 (2026-12-23)
+    function safeId(id) {
+      return id.matches('^[A-Za-z0-9_-]{1,64}$');
+    }
+
     // 예약 문서의 주인인지 (예약의 kakaoUid 는 숫자, auth uid 는 문자열이라 숫자로 바꿔서 비교)
     function ownsReservation(data) {
       return request.auth != null && data.get('kakaoUid', null) != null && data.kakaoUid == int(request.auth.uid);
@@ -146,15 +151,55 @@ service cloud.firestore {
     // 리뷰 컬렉션 규칙
     match /reviews/{docId} {
       allow read: if true;
-      // 본인 명의로만 작성 (남의 이름으로 리뷰 작성 불가)
+      // 회원 후기: 본인이 예약한 건에만, 이용일이 된 뒤, 예약당 한 번. 외부 후기 표시(external·source)는 붙일 수 없다
       // 예외: 관리자는 외부(네이버 등)에서 옮겨 온 후기를 직접 등록할 수 있다. 이런 후기는 external == true 이고
       // 회원(authorId)·예약(resId)과 이어지지 않아 리뷰 쿠폰 지급 대상이 아니다.
-      allow create: if isAuthor(request.resource.data)
-                    || (isGeneralAdmin()
-                        && request.resource.data.external == true
-                        && !('authorId' in request.resource.data)
-                        && !('resId' in request.resource.data));
-      allow update, delete: if isGeneralAdmin() || isAuthor(resource.data);
+      allow create: if safeId(docId)
+                    && (isMemberReview(request.resource.data)
+                        || (isGeneralAdmin()
+                            && request.resource.data.external == true
+                            && !('authorId' in request.resource.data)
+                            && !('resId' in request.resource.data)));
+      // 회원은 본인 후기의 별점·내용만 고칠 수 있다 (작성자·사진·예약 번호·출처는 못 바꾼다)
+      allow update: if isGeneralAdmin()
+                    || (isAuthor(resource.data)
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rating', 'content'])
+                        && isReviewText(request.resource.data));
+      allow delete: if isGeneralAdmin() || isAuthor(resource.data);
+    }
+    function isReviewText(d) {
+      return d.rating is int && d.rating >= 1 && d.rating <= 5
+        && d.content is string && d.content.size() >= 10 && d.content.size() <= 1000;
+    }
+    // 후기 사진은 우리 저장소의 reviews 폴더에 올린 것만
+    function isReviewPhoto(u) {
+      return u is string && u.size() <= 1000
+        && u.matches('^https://firebasestorage[.]googleapis[.]com/v0/b/monory-web[.]firebasestorage[.]app/o/reviews%2F.*');
+    }
+    function isMemberReview(d) {
+      return isAuthor(d)
+        && d.keys().hasOnly(['resId', 'authorId', 'authorName', 'authorProfile', 'rating', 'content', 'photoUrls', 'createdAt'])
+        && d.keys().hasAll(['resId', 'rating', 'content', 'photoUrls', 'createdAt'])
+        && isReviewText(d)
+        && d.get('authorName', '') is string && d.get('authorName', '').size() <= 60
+        && d.get('authorProfile', '') is string && d.get('authorProfile', '').size() <= 500
+        && d.photoUrls is list && d.photoUrls.size() >= 1 && d.photoUrls.size() <= 3
+        && isReviewPhoto(d.photoUrls[0])
+        && (d.photoUrls.size() < 2 || isReviewPhoto(d.photoUrls[1]))
+        && (d.photoUrls.size() < 3 || isReviewPhoto(d.photoUrls[2]))
+        && d.createdAt is timestamp && d.createdAt <= request.time + duration.value(1, 'd')
+        && d.resId is string && safeId(d.resId) && canReview(d.resId);
+    }
+    function canReview(resId) {
+      let r = get(/databases/$(database)/documents/reservations/$(resId)).data;
+      return r.kakaoUid == int(request.auth.uid)
+        && r.get('hasReview', false) != true
+        && (r.status == 'completed' || (r.status == 'paid' && useDayStarted(r.date)));
+    }
+    // 예약 날짜 '26.12.24 (목)' 의 한국 시간 0시가 지났는지
+    function useDayStarted(s) {
+      return s.matches('^[0-9]{2}[.][0-9]{2}[.][0-9]{2}.*')
+        && request.time >= timestamp.date(2000 + int(s[0:2]), int(s[3:5]), int(s[6:8])) - duration.value(9, 'h');
     }
 
     // community (notices, inquiries) 규칙
@@ -166,8 +211,20 @@ service cloud.firestore {
     // 문의: 내용·비밀번호가 들어 있어서 작성자와 관리자만 읽을 수 있다 (목록은 본인 글만 조회)
     match /inquiries/{docId} {
       allow read: if isGeneralAdmin() || isAuthor(resource.data);
-      allow create: if isAuthor(request.resource.data);
-      allow update, delete: if isGeneralAdmin() || isAuthor(resource.data);
+      allow create: if safeId(docId) && isAuthor(request.resource.data)
+                    && request.resource.data.keys().hasOnly(['title', 'content', 'authorId', 'authorName', 'createdAt', 'password'])
+                    && request.resource.data.get('authorName', '') is string && request.resource.data.get('authorName', '').size() <= 60
+                    && isInquiryText(request.resource.data);
+      allow update: if isGeneralAdmin()
+                    || (isAuthor(resource.data)
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'content', 'password', 'updatedAt'])
+                        && isInquiryText(request.resource.data));
+      allow delete: if isGeneralAdmin() || isAuthor(resource.data);
+    }
+    function isInquiryText(d) {
+      return d.title is string && d.title.size() >= 1 && d.title.size() <= 200
+        && d.content is string && d.content.size() >= 1 && d.content.size() <= 10000
+        && d.get('password', '') is string && d.get('password', '').size() <= 20;
     }
 
     // reservations 컬렉션 규칙
@@ -179,7 +236,8 @@ service cloud.firestore {
 
       // 예약 수정: 관리자, 또는 이용자의 후기 작성 표시(hasReview)만 가능. 상태/승인 변경은 서버 함수(Admin)가 처리
       allow update: if isGeneralAdmin()
-                    || (ownsReservation(resource.data) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hasReview']));
+                    || (ownsReservation(resource.data) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hasReview'])
+                        && request.resource.data.hasReview == true);
       allow delete: if isFirebaseAuthAdmin();
     }
 

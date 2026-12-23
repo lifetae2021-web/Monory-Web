@@ -62,7 +62,8 @@ export default defineConfig({
   server: {
     port: 8000,              // 카카오 로그인 리다이렉트 주소(localhost:8000)와 맞춘다
     strictPort: true,
-    host: true,              // 같은 와이파이의 휴대폰에서도 접속 가능
+    // 이 컴퓨터에서만 열린다. true 나 0.0.0.0 으로 바꾸지 않는다: 같은 와이파이의 다른 사람이 개발 서버에 접속할 수 있게 된다 (2026-12-23)
+    host: '127.0.0.1',
     open: false,
     proxy: {
       '/__': { target: 'https://monory-web.web.app', changeOrigin: true, secure: true },

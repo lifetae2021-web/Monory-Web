@@ -1170,13 +1170,15 @@
                     }
                     return {
                         stars: '<i class="fa-solid fa-star"></i>'.repeat(rating) + '<i class="fa-regular fa-star" style="opacity:.35"></i>'.repeat(5 - rating),
-                        photos: Array.isArray(data.photoUrls) && data.photoUrls.length ? data.photoUrls : (data.photoUrl ? [data.photoUrl] : []),
+                        // 사진은 우리 저장소에 올린 것만, 프로필은 카카오 주소만 보여 준다 (바깥 주소를 넣어 방문자를 추적하거나 사진을 바꿔치기하지 못하게)
+                        photos: (Array.isArray(data.photoUrls) && data.photoUrls.length ? data.photoUrls : (data.photoUrl ? [data.photoUrl] : []))
+                            .filter(u => /^https:\/\/firebasestorage\.googleapis\.com\/v0\/b\/monory-web\./.test(String(u))),
                         // 출처 배지 (네이버 리뷰 등 외부에서 옮겨 온 후기)
                         sourceHtml: data.source ? `<span class="rv-source">${rvEsc(data.source)}</span>` : '',
                         footHtml: `
                             <div class="rv-card-foot">
                                 <div class="rv-card-user">
-                                    <img src="${rvEsc(data.authorProfile || 'assets/favicon.png')}" alt="">
+                                    <img src="${/^https?:\/\/([a-z0-9-]+\.)*kakaocdn\.net\//i.test(data.authorProfile || '') ? rvEsc(data.authorProfile) : 'assets/favicon.png'}" alt="">
                                     <span>${rvEsc(data.authorName)}</span>
                                 </div>
                                 <span class="rv-card-date">${dateStr}</span>
