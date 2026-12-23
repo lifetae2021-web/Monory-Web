@@ -1,6 +1,7 @@
 // 고객 문자 발송(솔라피) + 문구. 문구는 이 파일에서만 고치면 된다.
 const axios = require("axios");
 const crypto = require("crypto");
+const settings = require("./site-settings");
 
 const SMS_FROM = "01091301577";          // 솔라피에 등록된 발신번호
 const CONTACT = "010-9130-1577";
@@ -89,16 +90,17 @@ function summaryLines(r) {
 }
 
 // ── 청소 보증금 ─────────────────────────────────────────────
-// 인원에 따라 받는다: 10인 미만 5만원, 10~19인 10만원, 20인 이상 15만원 (2026-12-16 변경. 청소 대행 요금 구간과는 다르다).
+// 금액은 관리자 페이지 > 사이트 설정에서 정한다 (site-settings.js). 예약할 때 안내한 금액을 예약에 적어 두고(policy.deposit) 그 금액을 받는다.
 // 청소 대행을 결제한 예약은 보증금을 받지 않는다. 이미 승인된 예약은 승인 때 적어 둔 금액(depositAmount)을 그대로 쓴다.
-const DEPOSIT_TIERS = [{ upTo: 9, amount: 50000 }, { upTo: 19, amount: 100000 }, { upTo: Infinity, amount: 150000 }];
 const DEPOSIT_PAY_WINDOW_MS = 24 * 60 * 60 * 1000;   // 승인 후 입금 기한
-const DEPOSIT_TIER_NOTE = "10인 미만 5만원 · 10인 이상 10만원 · 20인 이상 15만원";
+// 안내한 금액이 적혀 있지 않은 예약(2026-12-23 이전 예약)은 그때 사이트에 안내하던 기준으로 받는다
+const LEGACY_DEPOSIT_TIERS = [{ upTo: 9, amount: 50000 }, { upTo: 19, amount: 100000 }, { upTo: Infinity, amount: 150000 }];
 
 function depositAmount(r) {
     if (!r || r.optCleaning) return 0;
+    if (r.policy && settings.validMoney(r.policy.deposit)) return r.policy.deposit;
     const g = Number(r.guestCount) || 1;
-    return DEPOSIT_TIERS.find((t) => g <= t.upTo).amount;
+    return LEGACY_DEPOSIT_TIERS.find((t) => g <= t.upTo).amount;
 }
 
 const toMs = (t) => (t && typeof t.toMillis === "function" ? t.toMillis() : (Number(t) || 0));
@@ -106,7 +108,8 @@ const toMs = (t) => (t && typeof t.toMillis === "function" ? t.toMillis() : (Num
 // 승인 안내 문자. 예약 확정 문자는 운영자가 보증금 입금을 확인한 뒤 직접 보낸다.
 //  - 일반 예약: 인원에 맞는 청소 보증금 입금 안내 (account: { bank, account, holder } — 관리자 페이지에서 등록)
 //  - 청소 대행 결제 예약: 보증금이 없으므로 '보증금'이라는 말을 쓰지 않고 입금할 금액이 없다고만 안내
-function approvedText(r, account) {
+//  - site: 사이트 설정 (보증금 표·환급 시기 문구). 없으면 기본값
+function approvedText(r, account, site = settings.sanitize(null)) {
     const head = [
         "[모노리] 예약이 승인되었습니다.",
         "",
@@ -126,6 +129,9 @@ function approvedText(r, account) {
     }
 
     const amount = Number(r.depositAmount) || depositAmount(r);
+    if (amount === 0) return [...head, `■ 결제: ${won(r.totalAmount)}`, "", "따로 입금하실 금액은 없습니다.", ...tail].join("\n");
+    // 표는 지금 설정 기준이라, 이 예약이 받는 금액과 같을 때만 넣는다 (설정을 바꾼 뒤 옛 예약을 승인할 때 어긋나 보이지 않게)
+    const table = settings.depositFor(site, { guests: r.guestCount, packageKey: r.packageKey }) === amount ? [`  ${settings.depositSmsNote(site)}`] : [];
     const acc = account && account.bank && account.account
         ? `${account.bank} ${account.account}${account.holder ? ` (예금주 ${account.holder})` : ""}`
         : `아래 번호로 문의해 주세요`;
@@ -134,13 +140,13 @@ function approvedText(r, account) {
         "",
         "아래 계좌로 청소 보증금을 지금 바로 입금해 주세요.",
         "입금이 확인되어야 예약이 최종 확정됩니다.",
-        `■ 청소 보증금: ${won(amount)}${r.guestCount ? ` (${r.guestCount}명 기준)` : ""}`,
-        `  ${DEPOSIT_TIER_NOTE}`,
+        `■ 청소 보증금: ${won(amount)}${r.guestCount ? ` (${r.guestCount}명 기준${r.packageKey === "allnight" ? "·올나잇" : ""})` : ""}`,
+        ...table,
         `■ 입금 계좌: ${acc}`,
         "■ 입금 기한: 이 문자를 받으신 즉시",
         "※ 예약자 성함으로 입금해 주세요.",
         "",
-        "보증금은 이용 후 공간 상태를 확인한 뒤, 예약 때 입력하신 계좌로 전액 환급해 드립니다.",
+        `보증금은 ${site.depositReturn}에 예약 때 입력하신 계좌로 전액 환급해 드립니다.`,
         ...tail,
     ].join("\n");
 }

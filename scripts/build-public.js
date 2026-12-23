@@ -19,7 +19,7 @@ const SITE_FILES = [
     'index.html', 'community.html', 'party.html', 'mypage.html', 'login.html', 'admin.html',
     'payment-success.html', 'terms.html', 'privacy.html', '404.html',
     // 스타일 / 스크립트
-    'style.css', 'admin.css', 'kakao-auth.js', 'version-badge.js', 'package-config.js',
+    'style.css', 'admin.css', 'kakao-auth.js', 'version-badge.js', 'package-config.js', 'site-settings.js',
     // 데이터 / 검색엔진
     'version.json', 'robots.txt', 'sitemap.xml',
     // 휴대폰 홈 화면 아이콘·이름 (안드로이드). display: browser 라서 앱 설치 창은 뜨지 않는다
@@ -52,6 +52,10 @@ function copyFile(rel) {
 // 0) 패키지 설정 파일은 사이트용과 서버용이 같은 내용이어야 한다 (다르면 화면 요금과 결제 요금이 어긋난다)
 if (fs.readFileSync(path.join(ROOT, 'package-config.js'), 'utf8') !== fs.readFileSync(path.join(ROOT, 'functions', 'packages.js'), 'utf8')) {
     fail('package-config.js 와 functions/packages.js 의 내용이 다릅니다. 한쪽을 고쳤다면 다른 쪽에 그대로 복사하세요.');
+}
+// 사이트 설정(보증금·청소 대행 요금·환불 계산)도 같은 이유로 두 파일이 같아야 한다
+if (fs.readFileSync(path.join(ROOT, 'site-settings.js'), 'utf8') !== fs.readFileSync(path.join(ROOT, 'functions', 'site-settings.js'), 'utf8')) {
+    fail('site-settings.js 와 functions/site-settings.js 의 내용이 다릅니다. 한쪽을 고쳤다면 다른 쪽에 그대로 복사하세요.');
 }
 
 // 1) dist 비우고 다시 만들기

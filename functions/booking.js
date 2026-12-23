@@ -7,9 +7,11 @@
 
 const admin = require("firebase-admin");
 const packages = require("./packages");
+const settings = require("./site-settings");
 
 // ── 패키지 시간·요금은 packages.js 에서 정한다 (관리자 페이지에서 저장한 monory_config/packages, 없으면 기본값) ──
-// 시간제 요금·추가 인원·옵션 요금은 아래 상수가 기준이다 (index.html 의 화면 표시용 값과 같아야 한다).
+// 최대 인원·청소 대행 요금은 site-settings.js 에서 정한다 (관리자 페이지 > 사이트 설정: monory_config/site_settings, 없으면 기본값)
+// 시간제 요금·파티션 요금은 아래 상수가 기준이다 (index.html 의 화면 표시용 값과 같아야 한다).
 async function loadPackageConfig(db) {
     try {
         const snap = await db.collection("monory_config").doc("packages").get();
@@ -19,12 +21,21 @@ async function loadPackageConfig(db) {
         return packages.sanitize(null);
     }
 }
-const MAX_GUESTS = 20;
+// 최대 인원·청소 대행 요금·무료취소 시간·보증금 설정. 읽지 못하면 확정 기본값을 쓴다
+async function loadSiteSettings(db) {
+    try {
+        const snap = await db.collection("monory_config").doc(settings.DOC).get();
+        return settings.sanitize(snap.exists ? snap.data() : null);
+    } catch (e) {
+        console.warn("사이트 설정을 읽지 못해 기본값을 씁니다:", e.message);
+        return settings.sanitize(null);
+    }
+}
+// '포토 리뷰 작성 약속 1만원 즉시 할인'은 2026-12-23 리뷰 이벤트로 바뀌며 없앴다. 새 예약은 약속 표시를 받지 않아 할인도 0원이다.
+// (이미 이 할인으로 결제한 예약은 예약 문서에 적힌 금액 그대로 둔다)
 const REVIEW_PROMISE_DISCOUNT = 10000;
-// 추가 옵션: 파티션 사용(1회 고정), 청소 대행(인원 구간별). 쿠폰 할인은 옵션 금액에는 적용하지 않는다
+// 추가 옵션: 파티션 사용(1회 고정), 청소 대행(인원 구간별, 사이트 설정). 쿠폰 할인은 옵션 금액에는 적용하지 않는다
 const PARTITION_PRICE = 20000;
-const CLEANING_PRICE_TIERS = [{ upTo: 10, price: 50000 }, { upTo: 20, price: 100000 }];
-const cleaningPrice = (guests) => (CLEANING_PRICE_TIERS.find((t) => guests <= t.upTo) || CLEANING_PRICE_TIERS[CLEANING_PRICE_TIERS.length - 1]).price;
 const HOURLY = { FIRST: 10, GRID_LAST: 33, MIN: 3, MAX: 24, LAST_END: 57 };
 const CLEANING_BUFFER = 1;
 const MAX_ADVANCE_DAYS = 90;
@@ -62,8 +73,8 @@ function str(v, max, label, { required = false } = {}) {
 }
 
 // 고객이 보낸 예약 내용을 검증하고 정리한다. 요금·할인은 여기서 정하지 않는다.
-// pkgConfig: loadPackageConfig 가 돌려준 패키지 설정 (없으면 기본값)
-function normalizeInput(input, nowMs, pkgConfig = packages.sanitize(null)) {
+// pkgConfig: loadPackageConfig, site: loadSiteSettings 가 돌려준 설정 (없으면 기본값)
+function normalizeInput(input, nowMs, pkgConfig = packages.sanitize(null), site = settings.sanitize(null)) {
     const i = input || {};
     const bookingType = i.bookingType === "corporate" ? "corporate" : "personal";
     const guestName = str(i.guestName, 30, "예약자 성함", { required: true });
@@ -88,7 +99,7 @@ function normalizeInput(input, nowMs, pkgConfig = packages.sanitize(null)) {
     }
 
     const guestCount = Number(i.guestCount);
-    if (!Number.isInteger(guestCount) || guestCount < 1 || guestCount > MAX_GUESTS) fail(`인원은 1~${MAX_GUESTS}명까지 가능합니다.`);
+    if (!Number.isInteger(guestCount) || guestCount < 1 || guestCount > site.maxGuests) fail(`인원은 1~${site.maxGuests}명까지 가능합니다.`);
 
     const dm = String(i.date || "").match(/(\d{2})\.(\d{2})\.(\d{2})/);
     if (!dm) fail("예약 날짜가 올바르지 않습니다.");
@@ -128,9 +139,15 @@ function normalizeInput(input, nowMs, pkgConfig = packages.sanitize(null)) {
         refund,
         guestCount, date, dateParts: { y, m, d }, weekend, guestRule,
         reservationMode, packageKey, packageName, startTime, endTime, totalHours, range, pkg,
-        reviewPromise: i.reviewPromise === true,
+        reviewPromise: false,   // 리뷰 약속 할인은 없앴다 (위 REVIEW_PROMISE_DISCOUNT 설명)
         optPartition: i.optPartition === true,
         optCleaning: i.optCleaning === true,
+        cleaningPrice: settings.cleaningFor(site, guestCount),
+        // 예약할 때 안내한 조건을 예약에 적어 둔다. 나중에 설정을 바꿔도 이 예약의 무료취소 시간·보증금은 안내한 그대로 적용된다
+        policy: {
+            freeCancelHours: site.freeCancelHours,
+            deposit: i.optCleaning === true ? 0 : settings.depositFor(site, { guests: guestCount, packageKey }),
+        },
         saveProfile: i.saveProfile === true,
         couponId: typeof i.couponId === "string" && i.couponId && i.couponId !== "none" ? i.couponId : null,
         pointRequest: Math.max(0, Math.floor(Number(i.pointUsed) || 0)),
@@ -148,7 +165,7 @@ function basePrice(b) {
     }
     const extra = b.guestCount > b.guestRule.base ? (b.guestCount - b.guestRule.base) * b.guestRule.extra : 0;
     const optPartition = b.optPartition ? PARTITION_PRICE : 0;
-    const optCleaning = b.optCleaning ? cleaningPrice(b.guestCount) : 0;
+    const optCleaning = b.optCleaning ? b.cleaningPrice : 0;
     return { base, extra, total: base + extra, optPartition, optCleaning, options: optPartition + optCleaning };
 }
 
@@ -210,8 +227,8 @@ const newMerchantUid = (nowMs) => "MNRY-" + nowMs;
 
 // ── 결제 직전: 요금 계산 + 예약 내용 저장 (포인트 선차감은 호출부에서) ──
 async function createIntent(db, { uid, input, nowMs = Date.now(), memberName = null }) {
-    const b = normalizeInput(input, nowMs, await loadPackageConfig(db));
-    const slotDocs = await loadSlots(db);
+    const [pkgConfig, site, slotDocs] = await Promise.all([loadPackageConfig(db), loadSiteSettings(db), loadSlots(db)]);
+    const b = normalizeInput(input, nowMs, pkgConfig, site);
     if (hasConflict(slotDocs, b.dateParts, b.range)) fail("선택하신 시간에 이미 예약이 있습니다. 다른 날짜/시간을 선택해 주세요.");
 
     let coupon = null;
@@ -236,6 +253,7 @@ async function createIntent(db, { uid, input, nowMs = Date.now(), memberName = n
             // 패키지 예약은 판매한 이용 시간을 예약에 적어 둔다 (나중에 패키지 시간을 바꿔도 이 예약의 시간은 그대로)
             ...(b.pkg ? { pkgStart: b.pkg.start, pkgEnd: b.pkg.end } : {}),
             baseGuests: b.guestRule.base,
+            policy: b.policy,
             optPartition: b.optPartition, optCleaning: b.optCleaning, optionsAmount: q.optPartition + q.optCleaning,
             // 요금 내역: 관리자 예약 상세정보·영수증에 그대로 보여 준다. 나중에 요금표를 바꿔도 이 예약의 내역은 그대로 (2026-12-19)
             price: {
@@ -333,7 +351,7 @@ async function finalizeIntent(db, { merchantUid, uid = null, impUid = null, paym
 }
 
 module.exports = {
-    loadPackageConfig, HOURLY, PARTITION_PRICE, cleaningPrice, REVIEW_PROMISE_DISCOUNT, POINT_MIN_USE,
+    loadPackageConfig, loadSiteSettings, HOURLY, PARTITION_PRICE, REVIEW_PROMISE_DISCOUNT, POINT_MIN_USE,
     BookingError, normalizeInput, basePrice, quote, couponDiscount, hasConflict, isWeekendDate, hourlyRate,
     createIntent, finalizeIntent,
 };

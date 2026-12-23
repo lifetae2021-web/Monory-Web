@@ -31,6 +31,8 @@
     <script defer src="/__/firebase/10.8.0/firebase-functions-compat.js"></script>
     <script defer src="/__/firebase/init.js"></script>
     <script defer src="kakao-auth.js?v=2"></script>
+    <!-- 무료취소 시간 등 환불 기준 (관리자 페이지 > 사이트 설정). 취소 전에 환불 예상 금액을 알려 줄 때 쓴다 -->
+    <script src="site-settings.js"></script>
     <!-- SweetAlert2 -->
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <style>
@@ -658,7 +660,9 @@
                 docs.sort((a, b) => new Date(b.createdAt?.toDate?.() || 0) - new Date(a.createdAt?.toDate?.() || 0));
 
                 let html = '<div class="res-list">';
+                myReservations = {};
                 docs.forEach(data => {
+                    myReservations[data.id] = data;
                     // 과거 예약은 자동으로 리뷰 버튼 표시하도록 유도 (임시조건: 날짜가 지났거나 completed 상태)
                     const resDateStr = data.date && data.date.includes('(') ? data.date.split('(')[0].trim() : data.date;
                     const resDateObj = resDateStr ? new Date(resDateStr.replace(/\./g, '-')) : new Date();
@@ -745,9 +749,39 @@
         }
 
         // ── 예약 취소 로직 ──────────────────────────────────────
+        let myReservations = {};   // 화면에 보이는 내 예약 (취소 전 환불 금액 안내에 쓴다)
+        let siteSettings = MonorySettings.sanitize(null);
+        document.addEventListener('DOMContentLoaded', () => MonorySettings.subscribe(s => { siteSettings = s; }));
+
+        // 지금 취소하면 얼마가 환불되는지 (서버의 취소 처리와 같은 계산). 최종 금액은 서버가 다시 계산해 정한다
+        function cancelPreview(r) {
+            const S = MonorySettings, created = r.createdAt && r.createdAt.toMillis ? r.createdAt.toMillis() : null;
+            const q = S.refundRate({ useMs: S.useDateMs(r.date), createdMs: created, nowMs: Date.now(), freeHours: S.freeHoursFor(r, siteSettings) });
+            const paid = Math.max(0, Number(r.totalAmount) || 0);
+            return { rate: q.rate, label: q.label || '', paid, refund: Math.floor(paid * q.rate) };
+        }
+        function cancelConfirmText(r) {
+            const c = cancelPreview(r), money = n => n.toLocaleString() + '원';
+            const lines = ['정말 이 예약을 취소하시겠습니까?', '', (r.date || '') + ' · ' + (r.packageName || '')];
+            if (c.paid > 0) {
+                lines.push(c.rate === 1 ? '결제 금액 ' + money(c.paid) + '이 전액 환불됩니다. (' + c.label + ')'
+                    : '환불 규정에 따라 결제 금액의 ' + Math.round(c.rate * 100) + '%인 ' + money(c.refund) + '만 환불됩니다. (' + c.label + ', 결제 ' + money(c.paid) + ')');
+            }
+            if (Number(r.pointUsed) > 0) lines.push('사용하신 포인트도 같은 비율로 돌려드립니다.');
+            return lines.join('\n');
+        }
+
         async function requestCancellation(reservationId) {
-            if (!confirm('정말 이 예약을 취소하시겠습니까?\n결제가 전액 환불 처리됩니다.')) return;
-            
+            const target = myReservations[reservationId];
+            if (target) {
+                const c = cancelPreview(target);
+                if (c.rate === 0 && c.label) {
+                    alert('지금은 환불 규정상 환불되지 않는 시점입니다(' + c.label + ').\n취소가 필요하시면 고객센터(010-9130-1577)로 문의해 주세요.');
+                    return;
+                }
+                if (!confirm(cancelConfirmText(target))) return;
+            } else if (!confirm('정말 이 예약을 취소하시겠습니까?\n환불 규정에 따라 환불됩니다.')) return;
+
             const btn = document.getElementById(`btn-cancel-${reservationId}`);
             const originText = btn.innerHTML;
             btn.disabled = true;
@@ -760,7 +794,7 @@
                 
                 const result = await cancelReservation({ reservationId });
                 if (result.data && result.data.success) {
-                    showToast('✅ 환불 및 취소가 완료되었습니다.');
+                    showToast('✅ ' + (result.data.message || '환불 및 취소가 완료되었습니다.'));
                     // 리스트 새로고침
                     const userStr = localStorage.getItem('monory_user');
                     if (userStr) loadReservations(JSON.parse(userStr));

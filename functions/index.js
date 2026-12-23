@@ -11,6 +11,7 @@ const { onDocumentCreated, onDocumentUpdated, onDocumentWritten } = require("fir
 const { applyPortoneCancellation: applyCancellation } = require("./cancellation");
 const couponSvc = require("./coupons");
 const booking = require("./booking");
+const siteSettings = require("./site-settings");
 const party = require("./party");
 
 admin.initializeApp();
@@ -73,23 +74,15 @@ function daysUntil(useDateMs, nowMs) {
     return kstDay(useDateMs) - kstDay(nowMs);
 }
 
-// 약관 제6조 환불 규정
-//  - 결제 후 1시간 이내 취소: 100% (단, 이용일 1일 전 및 당일 결제 건 제외)
+// 약관 제6조 환불 규정 (계산은 site-settings.js 의 refundRate: 마이페이지의 취소 전 안내와 같은 함수)
+//  - 결제 후 N시간 이내 취소: 100% (단, 이용일 1일 전 및 당일 결제 건 제외). N 은 사이트 설정(기본 2시간)과 예약할 때 안내한 시간 중 긴 쪽
 //  - 이용일 8일 전까지: 100% / 7~4일 전: 50% / 3일 전~당일: 환불 불가
-function calcRefundRate(resData, nowMs) {
-    const useMs = parseReservationDate(resData.date);
-    if (useMs === null) return { rate: 0, reason: "예약 날짜를 확인할 수 없습니다." };
-
+function calcRefundRate(resData, nowMs, site) {
     const createdMs = resData.createdAt && resData.createdAt.toMillis ? resData.createdAt.toMillis() : null;
-    const daysAtPayment = createdMs !== null ? daysUntil(useMs, createdMs) : 0;
-    if (createdMs !== null && nowMs - createdMs <= 60 * 60 * 1000 && daysAtPayment >= 2) {
-        return { rate: 1, label: "결제 후 1시간 이내" };
-    }
-
-    const d = daysUntil(useMs, nowMs);
-    if (d >= 8) return { rate: 1, label: "이용일 8일 전까지" };
-    if (d >= 4) return { rate: 0.5, label: "이용일 7~4일 전" };
-    return { rate: 0, label: "이용일 3일 전~당일" };
+    return siteSettings.refundRate({
+        useMs: parseReservationDate(resData.date), createdMs, nowMs,
+        freeHours: siteSettings.freeHoursFor(resData, site),
+    });
 }
 
 // ── 1. 카카오 로그인 → Firebase 커스텀 토큰 ─────────────────
@@ -197,7 +190,8 @@ exports.cancelReservation = onCall({ secrets: SECRETS }, async (request) => {
             throw new HttpsError("failed-precondition", "취소할 수 없는 예약 상태입니다.");
         }
 
-        const { rate, label, reason: blockReason } = calcRefundRate(resData, Date.now());
+        const site = await booking.loadSiteSettings(db);
+        const { rate, label, reason: blockReason } = calcRefundRate(resData, Date.now(), site);
         if (rate === 0) {
             throw new HttpsError(
                 "failed-precondition",
@@ -728,8 +722,8 @@ exports.notifyApprovedReservation = onDocumentUpdated(
         if (!before || !after) return;
         if (before.approvalStatus === "approved" || after.approvalStatus !== "approved") return;
         if (after.status !== "paid" || after.confirmSmsSentAt) return;
-        const account = after.optCleaning ? null : await loadDepositAccount();
-        const ok = await pushSms(after, sms.approvedText(after, account), after.optCleaning ? "예약 승인" : "예약 승인·보증금 안내");
+        const [account, site] = await Promise.all([after.optCleaning ? null : loadDepositAccount(), booking.loadSiteSettings(admin.firestore())]);
+        const ok = await pushSms(after, sms.approvedText(after, account, site), after.optCleaning ? "예약 승인" : "예약 승인·보증금 안내");
         // confirmSmsSentAt: 승인 안내 문자를 보낸 시각 (같은 문자가 두 번 나가지 않게 막는 표시)
         if (ok) await event.data.after.ref.update({ confirmSmsSentAt: admin.firestore.FieldValue.serverTimestamp() });
     }
@@ -783,7 +777,8 @@ exports.previewApprovalSms = onCall(async (request) => {
     const deposit = sms.depositAmount(r);
     const account = deposit > 0 ? await loadDepositAccount() : null;
     if (deposit > 0 && !account) throw new HttpsError("failed-precondition", "청소 보증금 입금 계좌가 등록되어 있지 않습니다. 예약 관리 화면에서 입금 계좌를 먼저 등록해 주세요.");
-    const text = sms.approvedText({ ...r, depositAmount: deposit, depositDueAt: Date.now() + sms.DEPOSIT_PAY_WINDOW_MS }, account);
+    const site = await booking.loadSiteSettings(admin.firestore());
+    const text = sms.approvedText({ ...r, depositAmount: deposit, depositDueAt: Date.now() + sms.DEPOSIT_PAY_WINDOW_MS }, account, site);
     return { text, to: r.phone || "", name: r.guestName || "", deposit };
 });
 

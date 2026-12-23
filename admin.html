@@ -86,6 +86,9 @@
             <li class="nav-item">
                 <a href="#" class="nav-link" onclick="showSection('cms')" id="nav-cms"><i class="fa-solid fa-pen-to-square"></i> 콘텐츠 편집 (CMS)</a>
             </li>
+            <li class="nav-item">
+                <a href="#" class="nav-link" onclick="showSection('settings')" id="nav-settings"><i class="fa-solid fa-sliders"></i> <span style="white-space:nowrap; letter-spacing:-0.045em;">사이트 설정 (정책·문구)</span></a>
+            </li>
         </ul>
         <!-- Version Display -->
         <div id="app-version-footer" style="position: absolute; bottom: 10px; left: 20px; font-size: 10px; color: #666666; font-family: 'Outfit', sans-serif;">
@@ -603,7 +606,7 @@
                         </div>
                         <button type="button" id="btn-revert" class="save-btn" style="background: var(--bg-secondary); border: 1px solid var(--accent-gold); color: var(--accent-gold);"><i class="fa-solid fa-rotate-left"></i> 이 버전으로 되돌리기</button>
                     </div>
-                    <p style="margin:12px 0 0; font-size:0.8rem; color:var(--text-secondary); line-height:1.5;">아래의 메인 문구·ABOUT US·오시는 길 등을 저장할 때마다 버전이 하나씩 쌓입니다. 그 뒤로 저장한 적이 없으면 목록의 마지막 날짜가 그대로입니다. 패키지·공지 설정은 여기 버전과 별개로 바로 저장됩니다.</p>
+                    <p style="margin:12px 0 0; font-size:0.8rem; color:var(--text-secondary); line-height:1.5;">아래의 메인 문구·ABOUT US·오시는 길 등을 저장할 때마다 버전이 하나씩 쌓입니다. 그 뒤로 저장한 적이 없으면 목록의 마지막 날짜가 그대로입니다. 패키지 요금과 사이트 설정(정책·문구)은 여기 버전과 별개로 바로 저장됩니다.</p>
                 </div>
             </div>
 
@@ -835,30 +838,14 @@
                     </form>
                 </div>
 
-                <!-- 패키지·공지 설정: 저장하면 사이트 화면과 결제 금액(서버 계산)에 바로 반영된다 (monory_config/packages) -->
+                <!-- 패키지 시간·요금 설정: 저장하면 사이트 화면과 결제 금액(서버 계산)에 바로 반영된다 (monory_config/packages) -->
                 <div class="panel" style="grid-column: 1 / -1;" id="pkgcfg-panel">
                     <div class="panel-header" style="border-bottom: 1px solid var(--border-color); padding-bottom: 16px; margin-bottom: 20px;">
-                        <h2 class="panel-title"><i class="fa-solid fa-clock" style="color: var(--accent-gold); margin-right: 8px;"></i>패키지·공지 설정</h2>
+                        <h2 class="panel-title"><i class="fa-solid fa-clock" style="color: var(--accent-gold); margin-right: 8px;"></i>패키지 시간·요금 설정</h2>
                     </div>
                     <p style="font-size:0.85rem; color:var(--text-secondary); margin:0 0 18px; line-height:1.6;">저장하는 즉시 사이트 화면과 <b style="color:#f59e0b;">실제 결제 금액·예약 시간</b>에 반영됩니다. 이미 들어온 예약의 시간과 금액은 바뀌지 않습니다.</p>
                     <form id="pkgcfg-form">
                         <div id="pkgcfg-packages"></div>
-
-                        <h3 class="pkgcfg-h">기본 인원·추가 요금 <span>기본 인원까지는 추가 요금이 없습니다</span></h3>
-                        <div class="pkgcfg-card" id="pkgcfg-guests">
-                            <div class="pkgcfg-grid">
-                                <label>기본 인원 (명)<input type="number" class="edit-input" id="pkgcfg-guest-base" min="1" max="20" step="1"></label>
-                                <label>초과 1인당 추가 요금 (원)<input type="number" class="edit-input" id="pkgcfg-guest-extra" min="0" max="100000" step="1000"></label>
-                            </div>
-                            <label class="pkgcfg-wide">한 줄 안내 문구 (요금 안내와 예약 창에 보입니다. 바뀐 뒤 날짜에는 자동으로 안 보입니다)<input type="text" class="edit-input" id="pkgcfg-guest-note" maxlength="200"></label>
-                            <div class="pkgcfg-change">
-                                <label class="pkgcfg-switch"><input type="checkbox" id="pkgcfg-guest-change-on"> 정한 날짜 이용분부터 기본 인원 바꾸기</label>
-                                <div class="pkgcfg-grid" id="pkgcfg-guest-change" style="grid-template-columns:repeat(2, minmax(0, 1fr));">
-                                    <label>이 날짜 이용분부터<input type="date" class="edit-input" id="pkgcfg-guest-change-from"></label>
-                                    <label>바뀐 기본 인원 (명)<input type="number" class="edit-input" id="pkgcfg-guest-change-base" min="1" max="20" step="1"></label>
-                                </div>
-                            </div>
-                        </div>
 
                         <h3 class="pkgcfg-h">주말 요금 적용일 <span>금·토·일, 공휴일과 그 전날, 10/31·12/24·12/31은 자동으로 주말 요금입니다. 그 밖의 날은 여기서 정합니다</span></h3>
                         <div class="pkgcfg-card">
@@ -872,28 +859,13 @@
                             <div id="pkgcfg-holiday-list"></div>
                         </div>
 
-                        <h3 class="pkgcfg-h">청소 보증금 안내 <span>예약 2단계의 환급 계좌 칸 위에 보입니다</span></h3>
-                        <div class="pkgcfg-notice">
-                            <input type="text" id="pkgcfg-deposit-note" class="edit-input" maxlength="200">
-                        </div>
-                        <p style="margin:6px 0 0; font-size:0.78rem; color:var(--text-secondary);">안내 문구만 바뀝니다. 승인 문자에 나가는 실제 보증금 금액(10인 미만 5만 원·10인 이상 10만 원·20인 이상 15만 원)은 서버 코드에 있어 여기서 바뀌지 않습니다.</p>
-
-                        <h3 class="pkgcfg-h">상단 공지 배너 <span>사이트 첫 화면 맨 위에 한 줄로 보입니다</span></h3>
-                        <div class="pkgcfg-notice">
-                            <label class="pkgcfg-switch"><input type="checkbox" id="pkgcfg-banner-on"> 표시</label>
-                            <input type="text" id="pkgcfg-banner-text" class="edit-input" maxlength="300" placeholder="예: 2027년 1월부터 올나잇 패키지는 익일 08시 퇴실로 운영됩니다.">
-                        </div>
-                        <h3 class="pkgcfg-h">예약 시 주의사항 <span>예약 창(날짜·패키지 선택 화면) 위쪽에 보입니다</span></h3>
-                        <div class="pkgcfg-notice">
-                            <label class="pkgcfg-switch"><input type="checkbox" id="pkgcfg-booking-on"> 표시</label>
-                            <input type="text" id="pkgcfg-booking-text" class="edit-input" maxlength="300" placeholder="예: 예약 승인 문자를 받으면 청소 보증금을 바로 입금해 주세요.">
-                        </div>
+                        <p class="pkgcfg-moved"><i class="fa-solid fa-circle-info"></i> 기본 인원·추가 요금, 청소 보증금, 공지 배너·예약 창 주의사항은 <button type="button" onclick="showSection('settings')">사이트 설정 (정책·문구)</button> 메뉴에서 고칩니다.</p>
 
                         <div id="pkgcfg-msg" style="display:none; margin-top:16px; padding:10px 14px; border-radius:8px; font-size:0.88rem; white-space:pre-wrap;"></div>
                         <div style="display:flex; justify-content:flex-end; align-items:center; gap:14px; margin-top:18px;">
                             <span id="pkgcfg-state" style="font-size:0.82rem; color:var(--text-secondary);"></span>
                             <button type="button" onclick="pkgCfgReset()" style="background:none; border:1px solid var(--border-color); color:var(--text-secondary); border-radius:8px; padding:10px 14px; cursor:pointer; font-size:0.85rem;">기본값으로 되돌리기</button>
-                            <button type="submit" class="save-btn" id="pkgcfg-save"><i class="fa-solid fa-check"></i> 패키지·공지 저장</button>
+                            <button type="submit" class="save-btn" id="pkgcfg-save"><i class="fa-solid fa-check"></i> 패키지 요금 저장</button>
                         </div>
                     </form>
                     <style>
@@ -912,6 +884,8 @@
                         .pkgcfg-day { display:inline-flex; align-items:center; gap:8px; margin:0 8px 8px 0; padding:6px 10px; border:1px solid var(--border-color); border-radius:8px; font-size:0.82rem; }
                         .pkgcfg-day.weekend { border-color:rgba(245,158,11,0.5); color:#f59e0b; }
                         .pkgcfg-day.weekday { border-color:rgba(96,165,250,0.5); color:#60a5fa; }
+                        .pkgcfg-moved { margin:18px 0 0; font-size:0.82rem; color:var(--text-secondary); line-height:1.6; }
+                        .pkgcfg-moved button { background:none; border:0; padding:0; color:var(--accent-gold); font-size:inherit; text-decoration:underline; cursor:pointer; }
                         .pkgcfg-day button { background:none; border:0; color:inherit; cursor:pointer; font-size:0.8rem; text-decoration:underline; padding:0; }
                         @media (max-width: 700px) {
                             .pkgcfg-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
@@ -1104,6 +1078,159 @@
             <div id="version-badge" style="margin-top:20px; background: rgba(10,10,12,0.9); border: 1px solid var(--accent-gold); padding: 8px 16px; border-radius: 20px; font-size: 0.85rem; font-weight: bold; color: var(--accent-gold); display:inline-block;">
                 현재 버전: 로딩 중...
             </div>
+        </div>
+
+        <!-- ============================
+             사이트 설정 (정책·문구)
+             저장: 정책·문구 → monory_config/site_settings, 기본 인원·공지 배너 → monory_config/packages (서버 요금 계산이 읽는 문서)
+             ============================ -->
+        <div class="content-area" id="section-settings" style="display:none;">
+            <div class="panel" style="margin-bottom:0;">
+                <div class="panel-header ss-head">
+                    <h2 class="panel-title"><i class="fa-solid fa-sliders" style="color:var(--accent-gold); margin-right:8px;"></i>사이트 설정 (정책·문구)</h2>
+                    <span class="ss-updated" id="ss-updated">불러오는 중...</span>
+                </div>
+                <p class="ss-lead">저장하면 monory.kr 화면과 <b>서버의 결제 금액·보증금·환불 계산</b>에 바로 반영됩니다. 이미 들어온 예약은 예약할 때 안내한 보증금과 무료취소 시간이 그대로 적용됩니다.</p>
+                <form id="ss-form" novalidate autocomplete="off">
+
+                    <h3 class="pkgcfg-h">인원 <span>예약 화면의 인원 선택 상한과 추가 요금</span></h3>
+                    <div class="pkgcfg-card">
+                        <div class="ss-grid">
+                            <label>최대 수용 인원 (명)<input type="number" class="edit-input" id="ss-max" min="1" max="100" step="1" inputmode="numeric"></label>
+                            <label>기본 인원 (명)<input type="number" class="edit-input" id="ss-guest-base" min="1" max="20" step="1" inputmode="numeric"></label>
+                            <label>초과 1인당 추가 요금 (원)<input type="number" class="edit-input" id="ss-guest-extra" min="0" max="100000" step="1000" inputmode="numeric"></label>
+                        </div>
+                        <label class="ss-wide">기본 인원 안내 문구 (요금 안내와 예약 창에 보입니다. 바뀐 뒤 날짜에는 자동으로 안 보입니다)<input type="text" class="edit-input" id="ss-guest-note" maxlength="200"></label>
+                        <div class="pkgcfg-change">
+                            <label class="pkgcfg-switch"><input type="checkbox" id="ss-guest-change-on"> 정한 날짜 이용분부터 기본 인원 바꾸기 (예: 2027년 1월부터 6인)</label>
+                            <div class="ss-grid" id="ss-guest-change" style="margin-top:10px;">
+                                <label>이 날짜 이용분부터<input type="date" class="edit-input" id="ss-guest-change-from"></label>
+                                <label>바뀐 기본 인원 (명)<input type="number" class="edit-input" id="ss-guest-change-base" min="1" max="20" step="1" inputmode="numeric"></label>
+                            </div>
+                        </div>
+                        <div class="ss-preview" id="ss-pv-guest"></div>
+                    </div>
+
+                    <h3 class="pkgcfg-h">청소 보증금 <span>승인 문자와 예약 화면에 이 금액이 나갑니다</span></h3>
+                    <div class="pkgcfg-card">
+                        <div class="ss-grid">
+                            <label>10인 미만 (원)<input type="number" class="edit-input" id="ss-dep-under10" min="0" max="1000000" step="1000" inputmode="numeric"></label>
+                            <label>10~20인 (원)<input type="number" class="edit-input" id="ss-dep-to20" min="0" max="1000000" step="1000" inputmode="numeric"></label>
+                            <label><span><span class="ss-lbl-high">21~30인</span> (원)</span><input type="number" class="edit-input" id="ss-dep-to30" min="0" max="1000000" step="1000" inputmode="numeric"></label>
+                            <label>올나잇 기본 (원)<input type="number" class="edit-input" id="ss-dep-allnight" min="0" max="1000000" step="1000" inputmode="numeric"></label>
+                            <label><span>올나잇 <span class="ss-lbl-high">21~30인</span> (원)</span><input type="number" class="edit-input" id="ss-dep-allnight30" min="0" max="1000000" step="1000" inputmode="numeric"></label>
+                        </div>
+                        <div class="ss-preview" id="ss-pv-deposit"></div>
+                    </div>
+
+                    <h3 class="pkgcfg-h">청소 대행 옵션 요금 <span>결제 금액에 더해집니다. 신청하면 보증금은 받지 않습니다</span></h3>
+                    <div class="pkgcfg-card">
+                        <div class="ss-grid">
+                            <label>10인 미만 (원)<input type="number" class="edit-input" id="ss-cln-under10" min="0" max="1000000" step="1000" inputmode="numeric"></label>
+                            <label>10~20인 (원)<input type="number" class="edit-input" id="ss-cln-to20" min="0" max="1000000" step="1000" inputmode="numeric"></label>
+                            <label><span><span class="ss-lbl-high">21~30인</span> (원)</span><input type="number" class="edit-input" id="ss-cln-to30" min="0" max="1000000" step="1000" inputmode="numeric"></label>
+                        </div>
+                        <div class="ss-preview" id="ss-pv-cleaning"></div>
+                    </div>
+
+                    <h3 class="pkgcfg-h">취소·보증금 환급 <span>실제 환불 계산에도 쓰입니다</span></h3>
+                    <div class="pkgcfg-card">
+                        <div class="ss-grid" style="grid-template-columns:minmax(140px, 220px) 1fr;">
+                            <label>결제 후 무료취소 시간 (시간)<input type="number" class="edit-input" id="ss-free" min="0" max="72" step="1" inputmode="numeric"></label>
+                            <label>보증금 환급 기한 문구<input type="text" class="edit-input" id="ss-return" maxlength="100" placeholder="퇴실·청소 확인 후 48시간 이내"></label>
+                        </div>
+                        <div class="ss-preview" id="ss-pv-cancel"></div>
+                        <p class="ss-warn" id="ss-free-warn" hidden></p>
+                    </div>
+
+                    <h3 class="pkgcfg-h">이벤트·혜택 안내 <span>메인 화면 후기 영역, 예약 창, FAQ에 보입니다</span></h3>
+                    <div class="pkgcfg-card">
+                        <label class="pkgcfg-switch"><input type="checkbox" id="ss-event-on"> 사이트에 표시</label>
+                        <label class="ss-wide">제목<input type="text" class="edit-input" id="ss-event-title" maxlength="80"></label>
+                        <label class="ss-wide">본문<textarea class="edit-textarea" id="ss-event-body" rows="6" maxlength="1500"></textarea></label>
+                        <div class="ss-preview" id="ss-pv-event"></div>
+                    </div>
+
+                    <h3 class="pkgcfg-h">올나잇 중복 안내 <span>요금 카드, 예약 창, FAQ에 보입니다. 비우면 안 보입니다</span></h3>
+                    <div class="pkgcfg-card">
+                        <textarea class="edit-textarea" id="ss-allnight" rows="3" maxlength="400" aria-label="올나잇 중복 안내 문구"></textarea>
+                    </div>
+
+                    <h3 class="pkgcfg-h">공지·이용 유의사항</h3>
+                    <div class="pkgcfg-card">
+                        <label class="pkgcfg-switch"><input type="checkbox" id="ss-banner-on"> 상단 공지 배너 표시</label>
+                        <input type="text" class="edit-input" id="ss-banner-text" maxlength="300" style="margin-top:8px;" placeholder="사이트 맨 위에 한 줄로 보입니다. 예: 12월 31일은 연말 요금이 적용됩니다." aria-label="상단 공지 배너 문구">
+                        <div style="height:14px;"></div>
+                        <label class="pkgcfg-switch"><input type="checkbox" id="ss-booking-on"> 예약 창 주의사항 표시</label>
+                        <input type="text" class="edit-input" id="ss-booking-text" maxlength="300" style="margin-top:8px;" placeholder="예약 창(날짜·패키지 선택 화면) 위쪽에 보입니다." aria-label="예약 창 주의사항 문구">
+                        <label class="ss-wide">이용 유의사항 (예약자 정보 입력 화면에 목록으로 보입니다. 한 줄에 하나씩, 비우면 안 보입니다)<textarea class="edit-textarea" id="ss-usage" rows="6" maxlength="2000"></textarea></label>
+                    </div>
+
+                    <h3 class="pkgcfg-h">자주 묻는 질문 (FAQ) <span>커뮤니티 메뉴의 FAQ에 보입니다</span></h3>
+                    <div class="pkgcfg-card">
+                        <div id="ss-faq-list"></div>
+                        <datalist id="ss-faq-cats"></datalist>
+                        <div style="display:flex; flex-wrap:wrap; gap:10px;">
+                            <button type="button" class="xb-btn" onclick="ssFaqAdd()"><i class="fa-solid fa-plus"></i> 질문 추가</button>
+                            <button type="button" class="ss-ghost" onclick="ssFaqReset()">기본 FAQ로 채우기</button>
+                        </div>
+                    </div>
+
+                    <details class="ss-tokens">
+                        <summary><i class="fa-solid fa-wand-magic-sparkles"></i> 글 안에 쓰면 자동으로 숫자가 채워지는 표시</summary>
+                        <p>이벤트·올나잇·유의사항·FAQ 글에 아래 표시를 적으면, 위에서 정한 값으로 자동으로 바뀝니다. 금액을 고쳐도 글을 따로 고칠 필요가 없습니다. <b>**두 별표**</b>로 감싸면 굵게 보입니다.</p>
+                        <div id="ss-token-list"></div>
+                    </details>
+
+                    <div id="ss-msg" class="ss-msg" role="alert" hidden></div>
+                    <div class="ss-bar">
+                        <span id="ss-state" class="ss-updated"></span>
+                        <button type="button" class="ss-ghost" onclick="ssReset()">기본값으로 되돌리기</button>
+                        <button type="submit" class="save-btn" id="ss-save"><i class="fa-solid fa-check"></i> 사이트 설정 저장</button>
+                    </div>
+                </form>
+            </div>
+            <style>
+                .ss-head { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; border-bottom:1px solid var(--border-color); padding-bottom:16px; margin-bottom:16px; }
+                .ss-updated { font-size:0.82rem; color:var(--text-secondary); }
+                .ss-lead { font-size:0.85rem; color:var(--text-secondary); line-height:1.6; margin:0; }
+                .ss-lead b { color:#f59e0b; }
+                .ss-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px 12px; }
+                .ss-grid label, .ss-wide { display:flex; flex-direction:column; gap:5px; font-size:0.8rem; color:var(--text-secondary); min-width:0; }
+                .ss-wide { margin-top:12px; }
+                #section-settings .edit-input, #section-settings .edit-textarea { margin:0; width:100%; box-sizing:border-box; font-size:0.92rem; line-height:1.6; }
+                #section-settings .edit-textarea { min-height:0; }
+                .ss-preview { margin-top:12px; padding:10px 12px; border-radius:8px; background:rgba(212,175,55,0.06); border:1px solid rgba(212,175,55,0.2); font-size:0.82rem; line-height:1.65; color:var(--text-primary); word-break:keep-all; }
+                .ss-preview .k { color:var(--accent-gold); font-weight:600; margin-right:6px; }
+                .ss-warn { margin:10px 0 0; padding:9px 12px; border-radius:8px; background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.3); color:#fca5a5; font-size:0.8rem; line-height:1.6; }
+                .ss-msg { margin-top:16px; padding:10px 14px; border-radius:8px; font-size:0.88rem; white-space:pre-wrap; background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.3); color:#fca5a5; }
+                .ss-msg[hidden], .ss-warn[hidden] { display:none; }
+                .ss-ghost { background:none; border:1px solid var(--border-color); color:var(--text-secondary); border-radius:8px; padding:10px 14px; cursor:pointer; font-size:0.85rem; }
+                .ss-bar { position:sticky; bottom:0; z-index:4; display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:12px; margin:18px -24px -24px; padding:14px 24px calc(14px + env(safe-area-inset-bottom)); background:#141417; border-top:1px solid var(--border-color); border-radius:0 0 12px 12px; }
+                .ss-bar .ss-updated { margin-right:auto; }
+                .ss-faq-item { border:1px solid var(--border-color); border-radius:10px; padding:12px; margin-bottom:10px; background:rgba(255,255,255,0.015); }
+                .ss-faq-top { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:8px; }
+                .ss-faq-top .c { flex:0 0 130px; } .ss-faq-top .q { flex:1 1 220px; }
+                .ss-faq-btns { display:flex; gap:4px; }
+                .ss-faq-btns button { width:34px; height:38px; border-radius:7px; border:1px solid var(--border-color); background:none; color:var(--text-secondary); cursor:pointer; }
+                .ss-faq-btns button[data-del] { color:#ef4444; border-color:rgba(239,68,68,0.35); }
+                .ss-tokens { margin-top:18px; border:1px solid var(--border-color); border-radius:10px; padding:12px 16px; font-size:0.82rem; color:var(--text-secondary); line-height:1.6; }
+                .ss-tokens summary { cursor:pointer; color:var(--accent-gold); }
+                .ss-tokens p { margin:10px 0; }
+                .ss-tokens dl { display:grid; grid-template-columns:auto 1fr; gap:6px 12px; margin:0; }
+                .ss-tokens dt { color:var(--text-primary); white-space:nowrap; } .ss-tokens dd { margin:0; word-break:keep-all; }
+                @media (max-width: 700px) {
+                    #section-settings { padding:16px; }
+                    #section-settings .panel { padding:16px; }
+                    #section-settings .pkgcfg-switch { white-space:normal; word-break:keep-all; }
+                    .ss-grid { grid-template-columns:1fr 1fr !important; }
+                    .ss-bar { margin:18px -16px -16px; padding:12px 16px calc(12px + env(safe-area-inset-bottom)); }
+                    .ss-bar .ss-updated { flex-basis:100%; }
+                    .ss-bar .save-btn { flex:1; justify-content:center; }
+                    .ss-faq-top .c { flex:1 1 100%; } .ss-faq-top .q { flex:1 1 100%; }
+                    .ss-tokens dl { grid-template-columns:1fr; gap:2px; } .ss-tokens dd { margin-bottom:8px; }
+                }
+            </style>
         </div>
 
         <!-- ============================
@@ -1440,6 +1567,8 @@
     <!-- Firebase Auth 설정 및 보안 검사 -->
     <!-- 패키지 시간·요금·안내 문구 설정 (사이트·서버와 같은 공통 코드) -->
     <script src="package-config.js"></script>
+    <!-- 정책·문구 설정 (보증금·청소 대행·환불 기준·FAQ). 사이트·서버와 같은 공통 코드 -->
+    <script src="site-settings.js"></script>
     <script defer src="/__/firebase/10.8.0/firebase-app-compat.js"></script>
     <script defer src="/__/firebase/10.8.0/firebase-auth-compat.js"></script>
     <script defer src="/__/firebase/10.8.0/firebase-firestore-compat.js"></script>
@@ -1642,6 +1771,7 @@
             document.getElementById('section-parties') && (document.getElementById('section-parties').style.display = 'none');
             document.getElementById('section-cleaning') && (document.getElementById('section-cleaning').style.display = 'none');
             document.getElementById('section-reviews') && (document.getElementById('section-reviews').style.display = 'none');
+            document.getElementById('section-settings') && (document.getElementById('section-settings').style.display = 'none');
             const mainContent = document.querySelector('.content-area:not([id])');
             if (mainContent) mainContent.style.display = 'none';
 
@@ -1675,6 +1805,8 @@
             } else if (name === 'reviews') {
                 document.getElementById('section-reviews').style.display = 'block';
                 loadReviewAdmin();
+            } else if (name === 'settings') {
+                document.getElementById('section-settings').style.display = 'block';
             } else {
                 if (mainContent) mainContent.style.display = 'block';
             }
@@ -3191,7 +3323,8 @@
             }
         }
 
-        // ── 패키지·공지 설정 (콘텐츠 편집) ──────────────────────────
+        // ── 패키지 시간·요금 설정 (콘텐츠 편집) ──────────────────────
+        // 기본 인원·공지 배너도 같은 문서에 있지만 고치는 곳은 '사이트 설정' 메뉴다. 여기서 저장할 때는 저장돼 있는 값을 그대로 둔다.
         // monory_config/packages 한 문서에 저장한다. 사이트 화면(index.html)과 서버 요금 계산(functions/booking.js)이 같은 문서를 읽는다.
         let pkgCfgDirty = false;   // 입력 중에는 실시간 값으로 덮어쓰지 않는다
         function pkgCfgHourOptions(from, to, selected) {
@@ -3222,22 +3355,8 @@
                     + '<label>바뀐 종료 시간<select class="edit-input" data-f="changeEnd">' + pkgCfgHourOptions(1, L.END_MAX, c ? c.end : p.end) + '</select></label>'
                     + '</div></div></div>';
             }).join('');
-            const g = adminPkgConfig.guests;
-            document.getElementById('pkgcfg-guest-base').value = g.base;
-            document.getElementById('pkgcfg-guest-extra').value = g.extra;
-            document.getElementById('pkgcfg-guest-note').value = g.note;
-            document.getElementById('pkgcfg-guest-change-on').checked = !!g.change;
-            document.getElementById('pkgcfg-guest-change').style.display = g.change ? '' : 'none';
-            document.getElementById('pkgcfg-guest-change-from').value = g.change ? g.change.from : '';
-            document.getElementById('pkgcfg-guest-change-base').value = g.change ? g.change.base : g.base;
             pkgCfgSpecial = Object.assign({}, adminPkgConfig.specialDays);
             pkgCfgSpecialRender();
-            document.getElementById('pkgcfg-deposit-note').value = adminPkgConfig.depositNote;
-            const n = adminPkgConfig.notice;
-            document.getElementById('pkgcfg-banner-on').checked = n.bannerOn;
-            document.getElementById('pkgcfg-banner-text').value = n.bannerText;
-            document.getElementById('pkgcfg-booking-on').checked = n.bookingOn;
-            document.getElementById('pkgcfg-booking-text').value = n.bookingText;
         }
         // 주말 요금 적용일: 화면에서 고친 목록(저장 전)
         let pkgCfgSpecial = {};
@@ -3310,35 +3429,13 @@
                 }
                 packages[key] = pkg;
             });
-            const guests = {
-                base: Number(document.getElementById('pkgcfg-guest-base').value),
-                extra: Number(document.getElementById('pkgcfg-guest-extra').value),
-                note: document.getElementById('pkgcfg-guest-note').value.trim(),
-                change: null,
-            };
-            if (!P.validGuestBase(guests.base)) errors.push('기본 인원은 ' + L.GUEST_BASE_MIN + '~' + L.GUEST_BASE_MAX + '명 사이의 숫자로 적어 주세요.');
-            if (!P.validExtra(guests.extra)) errors.push('추가 요금은 0원 ~ ' + L.EXTRA_MAX.toLocaleString() + '원 사이의 숫자로 적어 주세요.');
-            if (document.getElementById('pkgcfg-guest-change-on').checked) {
-                const c = { from: document.getElementById('pkgcfg-guest-change-from').value, base: Number(document.getElementById('pkgcfg-guest-change-base').value) };
-                if (!P.validDate(c.from)) errors.push('기본 인원이 바뀌는 날짜를 선택해 주세요.');
-                else if (!P.validGuestBase(c.base)) errors.push('바뀐 기본 인원은 ' + L.GUEST_BASE_MIN + '~' + L.GUEST_BASE_MAX + '명 사이의 숫자로 적어 주세요.');
-                else guests.change = c;
-            }
             // 지난 날짜는 저장하지 않는다 (목록이 끝없이 늘지 않게)
             const nowD = new Date(), pad2 = (v) => String(v).padStart(2, '0');
             const todayYmd = nowD.getFullYear() + '-' + pad2(nowD.getMonth() + 1) + '-' + pad2(nowD.getDate());
             const specialDays = {};
             Object.keys(pkgCfgSpecial).filter((k) => k >= todayYmd).sort().forEach((k) => { specialDays[k] = pkgCfgSpecial[k]; });
-            const depositNote = document.getElementById('pkgcfg-deposit-note').value.trim();
-            const notice = {
-                bannerOn: document.getElementById('pkgcfg-banner-on').checked,
-                bannerText: document.getElementById('pkgcfg-banner-text').value.trim(),
-                bookingOn: document.getElementById('pkgcfg-booking-on').checked,
-                bookingText: document.getElementById('pkgcfg-booking-text').value.trim(),
-            };
-            if (notice.bannerOn && !notice.bannerText) errors.push('상단 공지 배너를 표시하려면 문구를 적어 주세요.');
-            if (notice.bookingOn && !notice.bookingText) errors.push('예약 시 주의사항을 표시하려면 문구를 적어 주세요.');
-            return { errors, config: { packages, notice, guests, specialDays, depositNote } };
+            const keep = adminPkgConfig;   // 사이트 설정에서 고치는 값
+            return { errors, config: { packages, notice: Object.assign({}, keep.notice), guests: Object.assign({}, keep.guests), specialDays, depositNote: keep.depositNote } };
         }
         // 저장 전에 무엇이 바뀌는지 한 번 보여 준다 (가격·시간은 실제 결제에 쓰이므로)
         function pkgCfgDiff(before, after) {
@@ -3400,11 +3497,11 @@
         async function pkgCfgReset() {
             const D = MonoryPackages.sanitize(null), P = MonoryPackages;
             const lines = P.KEYS.map((k) => P.NAMES[k] + ': ' + P.hourText(D.packages[k].start) + '~' + P.hourText(D.packages[k].end) + ' · 평일 ' + D.packages[k].weekday.toLocaleString() + '원 · 주말 ' + D.packages[k].weekend.toLocaleString() + '원');
-            lines.push('기본 인원: ' + D.guests.base + '명' + (D.guests.change ? ' (' + D.guests.change.from + ' 이용분부터 ' + D.guests.change.base + '명)' : '') + ' · 초과 1인당 ' + D.guests.extra.toLocaleString() + '원');
             lines.push('직접 정한 주말 요금 적용일: ' + (Object.keys(D.specialDays).join(', ') || '없음'));
-            if (!confirm('저장한 패키지·공지 설정을 지우고 아래 기본값으로 되돌릴까요? 공지 배너와 주의사항은 꺼집니다.\n\n' + lines.join('\n'))) return;
+            if (!confirm('저장한 패키지 시간·요금을 지우고 아래 기본값으로 되돌릴까요? 기본 인원과 공지 배너는 그대로 둡니다.\n\n' + lines.join('\n'))) return;
             try {
-                await firebase.firestore().collection('monory_config').doc('packages').delete();
+                const del = firebase.firestore.FieldValue.delete();
+                await firebase.firestore().collection('monory_config').doc('packages').set({ packages: del, specialDays: del, updatedAt: firebase.firestore.FieldValue.serverTimestamp() }, { merge: true });
                 pkgCfgDirty = false;
                 pkgCfgRender();
                 pkgCfgMsg('기본값으로 되돌렸습니다.', true);
@@ -3426,7 +3523,6 @@
             form.addEventListener('change', (ev) => {
                 pkgCfgDirty = true;
                 if (ev.target.matches('[data-f="changeOn"]')) ev.target.closest('.pkgcfg-change').querySelector('[data-change]').style.display = ev.target.checked ? '' : 'none';
-                if (ev.target.id === 'pkgcfg-guest-change-on') document.getElementById('pkgcfg-guest-change').style.display = ev.target.checked ? '' : 'none';
             });
             firebase.firestore().collection('monory_config').doc('packages').onSnapshot((doc) => {
                 adminPkgConfig = MonoryPackages.sanitize(doc.exists ? doc.data() : null);
@@ -3435,10 +3531,268 @@
                 const state = document.getElementById('pkgcfg-state');
                 if (state) state.textContent = doc.exists ? '저장된 설정을 쓰는 중' : '저장된 설정 없음 (기본값을 쓰는 중)';
                 if (!pkgCfgDirty) pkgCfgRender();
+                if (!ssDirty) ssRender();   // 사이트 설정 화면의 기본 인원·공지 칸
                 xbRefreshPkgOptions();
             }, (err) => { console.warn('패키지 설정 로드 실패(기본값 사용):', err); adminPkgLoaded = true; if (rdId) rdRender(); });
         }
         document.addEventListener('DOMContentLoaded', () => initPackageConfig());
+
+        // ── 사이트 설정 (정책·문구) ─────────────────────────────────
+        // 저장하는 문서가 둘이다. 정책·문구는 monory_config/site_settings, 기본 인원·공지 배너는 서버 요금 계산이 읽는 monory_config/packages.
+        // 두 문서를 한 번에(batch) 저장하고, 공통 코드(site-settings.js)로 검사해서 화면·서버와 같은 기준을 쓴다.
+        let adminSite = MonorySettings.sanitize(null);
+        let ssDirty = false;       // 입력 중에는 다른 곳에서 바뀐 값으로 덮어쓰지 않는다
+        let ssFaqItems = [];       // 화면에서 고치는 FAQ 목록 (저장 전)
+        const ssEl = (id) => document.getElementById('ss-' + id);
+        const SS_MONEY = [['deposit', 'dep', '청소 보증금'], ['cleaning', 'cln', '청소 대행']];
+        const ssKeyLabel = (key) => ({ under10: '10인 미만', to20: '10~20인', to30: '21인 이상', allnight: '올나잇 기본', allnight30: '올나잇 21인 이상' }[key]);
+        const ssNum = (id) => { const v = ssEl(id).value.trim(); return v === '' ? NaN : Number(v); };
+
+        function ssRender() {
+            if (!ssEl('form')) return;
+            const s = adminSite, g = adminPkgConfig.guests, n = adminPkgConfig.notice;
+            ssEl('max').value = s.maxGuests;
+            SS_MONEY.forEach(([group, pre]) => Object.keys(s[group]).forEach((k) => { ssEl(pre + '-' + k).value = s[group][k]; }));
+            ssEl('free').value = s.freeCancelHours;
+            ssEl('return').value = s.depositReturn;
+            ssEl('event-on').checked = s.event.on;
+            ssEl('event-title').value = s.event.title;
+            ssEl('event-body').value = s.event.body;
+            ssEl('allnight').value = s.allnightNote;
+            ssEl('usage').value = s.usageNotes;
+            ssEl('guest-base').value = g.base;
+            ssEl('guest-extra').value = g.extra;
+            ssEl('guest-note').value = g.note;
+            ssEl('guest-change-on').checked = !!g.change;
+            ssEl('guest-change').style.display = g.change ? '' : 'none';
+            ssEl('guest-change-from').value = g.change ? g.change.from : '';
+            ssEl('guest-change-base').value = g.change ? g.change.base : g.base;
+            ssEl('banner-on').checked = n.bannerOn;
+            ssEl('banner-text').value = n.bannerText;
+            ssEl('booking-on').checked = n.bookingOn;
+            ssEl('booking-text').value = n.bookingText;
+            ssFaqItems = MonorySettings.faqList(s);
+            ssFaqRender();
+            ssMsg('');
+            ssPreview();
+        }
+
+        // 화면에 적힌 값 그대로 (검사 전)
+        function ssRaw() {
+            const group = (pre, keys) => { const o = {}; keys.forEach((k) => { o[k] = ssNum(pre + '-' + k); }); return o; };
+            return {
+                site: {
+                    maxGuests: ssNum('max'),
+                    deposit: group('dep', ['under10', 'to20', 'to30', 'allnight', 'allnight30']),
+                    cleaning: group('cln', ['under10', 'to20', 'to30']),
+                    freeCancelHours: ssNum('free'),
+                    depositReturn: ssEl('return').value.trim(),
+                    event: { on: ssEl('event-on').checked, title: ssEl('event-title').value.trim(), body: ssEl('event-body').value.trim() },
+                    allnightNote: ssEl('allnight').value.trim(),
+                    usageNotes: ssEl('usage').value.trim(),
+                    faq: ssFaqItems.map((x) => ({ cat: x.cat.trim(), q: x.q.trim(), a: x.a.trim() })),
+                },
+                guests: {
+                    base: ssNum('guest-base'), extra: ssNum('guest-extra'), note: ssEl('guest-note').value.trim(),
+                    change: ssEl('guest-change-on').checked ? { from: ssEl('guest-change-from').value, base: ssNum('guest-change-base') } : null,
+                },
+                notice: {
+                    bannerOn: ssEl('banner-on').checked, bannerText: ssEl('banner-text').value.trim(),
+                    bookingOn: ssEl('booking-on').checked, bookingText: ssEl('booking-text').value.trim(),
+                },
+            };
+        }
+
+        // 입력한 값을 검사해 저장할 모양으로 만든다. 잘못된 값이 있으면 errors 에 이유를 담는다
+        function ssRead() {
+            const S = MonorySettings, P = MonoryPackages, L = S.LIMITS, raw = ssRaw(), errors = [], s = raw.site, g = raw.guests;
+            if (!S.validGuests(s.maxGuests)) errors.push('최대 수용 인원은 ' + L.GUESTS_MIN + '~' + L.GUESTS_MAX + '명 사이의 숫자로 적어 주세요.');
+            if (!P.validGuestBase(g.base)) errors.push('기본 인원은 ' + P.LIMITS.GUEST_BASE_MIN + '~' + P.LIMITS.GUEST_BASE_MAX + '명 사이의 숫자로 적어 주세요.');
+            else if (S.validGuests(s.maxGuests) && g.base > s.maxGuests) errors.push('기본 인원이 최대 수용 인원보다 많습니다.');
+            if (!P.validExtra(g.extra)) errors.push('초과 1인당 추가 요금은 0원 ~ ' + P.LIMITS.EXTRA_MAX.toLocaleString() + '원 사이의 숫자로 적어 주세요.');
+            if (g.change) {
+                if (!P.validDate(g.change.from)) errors.push('기본 인원이 바뀌는 날짜를 선택해 주세요.');
+                if (!P.validGuestBase(g.change.base) || g.change.base > s.maxGuests) errors.push('바뀐 기본 인원을 1명 이상, 최대 수용 인원 이하로 적어 주세요.');
+            }
+            SS_MONEY.forEach(([group, , name]) => Object.keys(s[group]).forEach((k) => {
+                if (!S.validMoney(s[group][k])) errors.push(name + ' ' + ssKeyLabel(k) + ': 0원 ~ ' + L.MONEY_MAX.toLocaleString() + '원 사이의 숫자로 적어 주세요.');
+            }));
+            if (!S.validHours(s.freeCancelHours)) errors.push('결제 후 무료취소 시간은 0~' + L.CANCEL_HOURS_MAX + '시간 사이의 숫자로 적어 주세요. (0이면 무료취소 없음)');
+            if (!s.depositReturn) errors.push('보증금 환급 기한 문구를 적어 주세요.');
+            if (s.event.on && (!s.event.title || !s.event.body)) errors.push('이벤트를 표시하려면 제목과 본문을 모두 적어 주세요.');
+            if (raw.notice.bannerOn && !raw.notice.bannerText) errors.push('상단 공지 배너를 표시하려면 문구를 적어 주세요.');
+            if (raw.notice.bookingOn && !raw.notice.bookingText) errors.push('예약 창 주의사항을 표시하려면 문구를 적어 주세요.');
+            if (s.faq.length > L.FAQ_MAX) errors.push('FAQ는 ' + L.FAQ_MAX + '개까지 넣을 수 있습니다.');
+            s.faq.forEach((x, i) => { if (!x.q || !x.a) errors.push('FAQ ' + (i + 1) + '번째: 질문과 답을 모두 적거나 지워 주세요.'); });
+            // 오타 난 {표시}는 고객에게 그대로 보이므로 막는다
+            const known = Object.keys(S.tokens(adminSite, P, adminPkgConfig));
+            const texts = [['이벤트 제목', s.event.title], ['이벤트 본문', s.event.body], ['올나잇 중복 안내', s.allnightNote], ['이용 유의사항', s.usageNotes]]
+                .concat(s.faq.map((x, i) => ['FAQ ' + (i + 1) + '번째', x.q + ' ' + x.a]));
+            texts.forEach(([where, v]) => { (v.match(/\{([^{}\n]{1,20})\}/g) || []).forEach((t) => { if (!known.includes(t.slice(1, -1))) errors.push(where + ': ' + t + ' 은(는) 없는 표시입니다. 아래 "자동으로 숫자가 채워지는 표시" 목록을 확인해 주세요.'); }); });
+            if (JSON.stringify(s.faq) === JSON.stringify(S.DEFAULT_FAQ)) s.faq = null;   // 기본 FAQ 그대로면 코드의 기본값을 따라간다
+            return { errors, site: errors.length ? null : S.sanitize(s), guests: g, notice: raw.notice };
+        }
+
+        // 저장 전에 무엇이 바뀌는지 한 번 보여 준다 (금액·환불 기준은 실제 계산에 쓰이므로)
+        function ssDiff(a, b, g, notice) {
+            const S = MonorySettings, out = [], big = (x, y) => (x > 0 && (y > x * 2 || y < x / 2) ? '  ⚠ 2배 넘게 바뀝니다. 숫자를 확인해 주세요.' : '');
+            if (a.maxGuests !== b.maxGuests) out.push('최대 수용 인원: ' + a.maxGuests + '명 → ' + b.maxGuests + '명' + big(a.maxGuests, b.maxGuests));
+            SS_MONEY.forEach(([group, , name]) => Object.keys(a[group]).forEach((k) => {
+                if (a[group][k] !== b[group][k]) out.push(name + ' ' + ssKeyLabel(k) + ': ' + S.won(a[group][k]) + ' → ' + S.won(b[group][k]) + big(a[group][k], b[group][k]));
+            }));
+            if (a.freeCancelHours !== b.freeCancelHours) out.push('결제 후 무료취소: ' + a.freeCancelHours + '시간 → ' + b.freeCancelHours + '시간');
+            if (a.depositReturn !== b.depositReturn) out.push('보증금 환급 기한: ' + b.depositReturn);
+            if (a.event.on !== b.event.on) out.push('이벤트 안내: ' + (b.event.on ? '표시' : '숨김'));
+            if (a.event.title !== b.event.title || a.event.body !== b.event.body) out.push('이벤트 문구 변경');
+            if (a.allnightNote !== b.allnightNote) out.push('올나잇 중복 안내 변경');
+            if (a.usageNotes !== b.usageNotes) out.push('이용 유의사항 변경');
+            const fa = MonorySettings.faqList(a), fb = MonorySettings.faqList(b);
+            if (JSON.stringify(fa) !== JSON.stringify(fb)) out.push('FAQ 변경 (' + fa.length + '개 → ' + fb.length + '개)');
+            const ga = adminPkgConfig.guests, chg = (c) => (c ? c.from + ' 이용분부터 ' + c.base + '명' : '없음');
+            if (ga.base !== g.base) out.push('기본 인원: ' + ga.base + '명 → ' + g.base + '명');
+            if (ga.extra !== g.extra) out.push('초과 1인당 추가 요금: ' + S.won(ga.extra) + ' → ' + S.won(g.extra) + big(ga.extra, g.extra));
+            if (chg(ga.change) !== chg(g.change)) out.push('예정된 기본 인원 변경: ' + chg(ga.change) + ' → ' + chg(g.change));
+            if (ga.note !== g.note) out.push('기본 인원 안내 문구 변경');
+            if (JSON.stringify(adminPkgConfig.notice) !== JSON.stringify(notice)) out.push('공지 배너·예약 창 주의사항 변경');
+            return out;
+        }
+
+        // 적는 대로 고객 화면에 보일 문장을 보여 준다
+        function ssPreview() {
+            const S = MonorySettings, P = MonoryPackages, raw = ssRaw(), s = S.sanitize(raw.site);
+            const cfg = Object.assign({}, adminPkgConfig, { guests: P.sanitize({ guests: raw.guests }).guests }), t = S.tokens(s, P, cfg);
+            const line = (k, v) => '<div><span class="k">' + escH(k) + '</span>' + v + '</div>';
+            document.querySelectorAll('.ss-lbl-high').forEach((el) => { el.textContent = s.maxGuests > 21 ? '21~' + s.maxGuests + '인' : '21인 이상'; });
+            ssEl('pv-guest').innerHTML = line('화면 문구', '최대 ' + s.maxGuests + '인 · ' + escH(S.guestText(P, cfg)));
+            ssEl('pv-deposit').innerHTML = line('예약 화면', escH(S.depositNote(s))) + line('승인 문자', escH(S.depositSmsNote(s)));
+            ssEl('pv-cleaning').innerHTML = line('예약 화면', escH(S.cleaningText(s, ' · ')));
+            ssEl('pv-cancel').innerHTML = line('취소 규정', escH(S.freeCancelText(s) || '결제 후 무료취소 없음')) + line('환급 시기', escH(s.depositReturn) + ' 환급');
+            ssEl('pv-event').innerHTML = s.event.on ? line('미리보기', '<b>' + escH(S.plain(t['이벤트제목'])) + '</b><br>' + S.html(t['이벤트본문'])) : line('미리보기', '지금은 사이트에 보이지 않습니다.');
+            const w = ssEl('free-warn'), less = s.freeCancelHours < adminSite.freeCancelHours;
+            w.hidden = !less;
+            w.textContent = less ? '무료취소 시간을 ' + adminSite.freeCancelHours + '시간에서 ' + s.freeCancelHours + '시간으로 줄이면 고객에게 불리한 약관 변경입니다. 이용약관 제3조에 따라 적용 7일 전에 공지해 주세요. 이미 들어온 예약에는 줄이기 전 시간이 그대로 적용됩니다.' : '';
+            ssEl('token-list').innerHTML = '<dl>' + Object.keys(t).map((k) => '<dt>{' + escH(k) + '}</dt><dd>' + (t[k] ? S.html(t[k]) : '<i>(지금은 비어 있음)</i>') + '</dd>').join('') + '</dl>';
+        }
+
+        function ssFaqRender() {
+            const list = ssEl('faq-list'), cats = [];
+            MonorySettings.DEFAULT_FAQ.concat(ssFaqItems).forEach((x) => { if (x.cat && !cats.includes(x.cat)) cats.push(x.cat); });
+            ssEl('faq-cats').innerHTML = cats.map((c) => '<option value="' + escH(c) + '">').join('');
+            list.innerHTML = ssFaqItems.length ? ssFaqItems.map((x, i) =>
+                '<div class="ss-faq-item" data-i="' + i + '"><div class="ss-faq-top">'
+                + '<input type="text" class="edit-input c" data-f="cat" list="ss-faq-cats" maxlength="20" placeholder="분류" aria-label="분류" value="' + escH(x.cat) + '">'
+                + '<input type="text" class="edit-input q" data-f="q" maxlength="150" placeholder="질문" aria-label="질문" value="' + escH(x.q) + '">'
+                + '<div class="ss-faq-btns"><button type="button" title="위로" aria-label="위로" data-mv="-1"' + (i ? '' : ' disabled') + '><i class="fa-solid fa-arrow-up"></i></button>'
+                + '<button type="button" title="아래로" aria-label="아래로" data-mv="1"' + (i < ssFaqItems.length - 1 ? '' : ' disabled') + '><i class="fa-solid fa-arrow-down"></i></button>'
+                + '<button type="button" title="지우기" aria-label="지우기" data-del><i class="fa-solid fa-trash-can"></i></button></div></div>'
+                + '<textarea class="edit-textarea" data-f="a" rows="' + Math.min(8, 2 + Math.ceil(x.a.length / 60)) + '" maxlength="2000" placeholder="답" aria-label="답">' + escH(x.a) + '</textarea></div>'
+            ).join('') : '<p class="ss-updated" style="margin:0 0 12px;">질문이 없습니다. FAQ 화면에 아무것도 보이지 않습니다.</p>';
+        }
+        function ssFaqAdd() {
+            ssFaqItems.push({ cat: ssFaqItems.length ? ssFaqItems[ssFaqItems.length - 1].cat : '이용 안내', q: '', a: '' });
+            ssDirty = true; ssFaqRender(); ssState();
+            const items = ssEl('faq-list').querySelectorAll('.ss-faq-item');
+            const q = items[items.length - 1].querySelector('.q');
+            q.focus(); q.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        }
+        function ssFaqReset() {
+            if (!confirm('FAQ 목록을 기본 질문·답으로 바꿀까요?\n[사이트 설정 저장]을 눌러야 실제로 반영됩니다.')) return;
+            ssFaqItems = MonorySettings.DEFAULT_FAQ.map((x) => Object.assign({}, x));
+            ssDirty = true; ssFaqRender(); ssState();
+        }
+
+        function ssMsg(text) { const el = ssEl('msg'); if (el) { el.textContent = text || ''; el.hidden = !text; } }
+        function ssState() { const el = ssEl('state'); if (el) el.innerHTML = ssDirty ? '<span style="color:#f59e0b;"><i class="fa-solid fa-circle" style="font-size:0.5rem;vertical-align:2px;"></i> 저장하지 않은 변경이 있습니다</span>' : ''; }
+        function ssWho() { const u = firebase.auth().currentUser; return (u && (u.email || u.uid)) || null; }
+
+        async function ssSave(e) {
+            e.preventDefault();
+            const r = ssRead();
+            if (r.errors.length) { ssMsg(r.errors.join('\n')); ssEl('msg').scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+            ssMsg('');
+            const changes = ssDiff(adminSite, r.site, r.guests, r.notice);
+            if (!changes.length) { ssDirty = false; ssState(); adminToast('바뀐 내용이 없습니다.', { type: 'info' }); return; }
+            const less = r.site.freeCancelHours < adminSite.freeCancelHours ? '\n\n⚠ 무료취소 시간을 줄입니다. 적용 7일 전에 공지했는지 확인해 주세요.' : '';
+            if (!confirm('아래 내용을 저장할까요? 저장하면 사이트와 서버 계산에 바로 반영됩니다.\n\n' + changes.join('\n') + less)) return;
+            const btn = ssEl('save'), db = firebase.firestore(), cfg = db.collection('monory_config'), batch = db.batch();
+            const stamp = { updatedAt: firebase.firestore.FieldValue.serverTimestamp(), updatedBy: ssWho() };
+            batch.set(cfg.doc(MonorySettings.DOC), Object.assign({}, r.site, stamp));
+            // 기본 인원·공지가 바뀐 때만 패키지 문서를 건드린다 (패키지 시간·요금은 그대로 두는 부분 저장)
+            if (JSON.stringify([adminPkgConfig.guests, adminPkgConfig.notice]) !== JSON.stringify([r.guests, r.notice])) {
+                batch.set(cfg.doc('packages'), Object.assign({ guests: r.guests, notice: r.notice }, stamp), { merge: true });
+            }
+            btn.disabled = true;
+            try {
+                await batch.commit();
+                ssDirty = false;
+                ssState();
+                adminToast('저장 완료 — monory.kr 에 바로 반영됩니다.', { type: 'ok' });
+            } catch (err) {
+                console.error(err);
+                ssMsg('저장하지 못했습니다: ' + (err.code === 'permission-denied' ? '관리자 권한이 없습니다. 다시 로그인해 주세요.' : (err.message || err)));
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        // 저장한 정책·문구를 지우고 코드에 적힌 확정 기본값으로 돌아간다 (비상용)
+        async function ssReset() {
+            const S = MonorySettings, D = S.sanitize(null);
+            if (!confirm('저장한 사이트 설정을 지우고 기본값으로 되돌릴까요?\n기본 인원과 공지 배너는 그대로 둡니다.\n\n· 최대 ' + D.maxGuests + '인\n· ' + S.depositNote(D) + '\n· 청소 대행: ' + S.cleaningText(D) + '\n· 결제 후 무료취소 ' + D.freeCancelHours + '시간\n· 보증금 환급: ' + D.depositReturn + '\n· 이벤트·올나잇·유의사항·FAQ 문구도 기본 문구로 바뀝니다')) return;
+            try {
+                await firebase.firestore().collection('monory_config').doc(S.DOC).delete();
+                ssDirty = false; ssState();
+                adminToast('기본값으로 되돌렸습니다.', { type: 'ok' });
+            } catch (err) {
+                console.error(err);
+                ssMsg('되돌리지 못했습니다: ' + (err.message || err));
+            }
+        }
+
+        function initSiteSettings(attempt) {
+            if (typeof firebase === 'undefined' || !firebase.apps || !firebase.apps.length) {
+                if ((attempt || 0) < 100) setTimeout(() => initSiteSettings((attempt || 0) + 1), 100);
+                return;
+            }
+            const form = ssEl('form');
+            if (!form) return;
+            ssRender();
+            form.addEventListener('submit', ssSave);
+            const touched = () => { ssDirty = true; ssState(); ssPreview(); };
+            form.addEventListener('input', (ev) => {
+                const item = ev.target.closest('.ss-faq-item');
+                if (item && ev.target.dataset.f) ssFaqItems[Number(item.dataset.i)][ev.target.dataset.f] = ev.target.value;
+                touched();
+            });
+            form.addEventListener('change', (ev) => {
+                if (ev.target.id === 'ss-guest-change-on') ssEl('guest-change').style.display = ev.target.checked ? '' : 'none';
+                touched();
+            });
+            ssEl('faq-list').addEventListener('click', (ev) => {
+                const b = ev.target.closest('button'), item = ev.target.closest('.ss-faq-item');
+                if (!b || !item) return;
+                const i = Number(item.dataset.i);
+                if ('del' in b.dataset) {
+                    if ((ssFaqItems[i].q || ssFaqItems[i].a) && !confirm('이 질문을 지울까요?\n\n' + (ssFaqItems[i].q || '(질문 없음)'))) return;
+                    ssFaqItems.splice(i, 1);
+                } else {
+                    const j = i + Number(b.dataset.mv);
+                    if (j < 0 || j >= ssFaqItems.length) return;
+                    [ssFaqItems[i], ssFaqItems[j]] = [ssFaqItems[j], ssFaqItems[i]];
+                }
+                ssDirty = true; ssFaqRender(); ssState();
+            });
+            window.addEventListener('beforeunload', (ev) => { if (ssDirty) { ev.preventDefault(); ev.returnValue = ''; } });
+            firebase.firestore().collection('monory_config').doc(MonorySettings.DOC).onSnapshot((doc) => {
+                const raw = doc.exists ? doc.data({ serverTimestamps: 'estimate' }) : null;
+                adminSite = MonorySettings.sanitize(raw);
+                const at = raw && raw.updatedAt && raw.updatedAt.toDate ? raw.updatedAt.toDate() : null, p2 = (v) => String(v).padStart(2, '0');
+                ssEl('updated').textContent = at ? '마지막 수정 ' + at.getFullYear() + '.' + p2(at.getMonth() + 1) + '.' + p2(at.getDate()) + ' ' + p2(at.getHours()) + ':' + p2(at.getMinutes()) : (raw ? '저장된 설정을 쓰는 중' : '아직 저장한 적 없음 (확정 기본값을 쓰는 중)');
+                if (!ssDirty) ssRender();
+                if (!_depAccEditing) renderDepositAccount();   // 예약 관리의 보증금 안내 문구
+            }, (err) => { console.warn('사이트 설정 로드 실패(기본값 사용):', err); ssEl('updated').textContent = '불러오지 못했습니다 (확정 기본값을 쓰는 중)'; });
+        }
+        document.addEventListener('DOMContentLoaded', () => initSiteSettings());
 
         // ── 외부 예약 막기 ─────────────────────────────────────────
         // booked_slots 에 external=true 문서를 넣으면 모노리 사이트 달력과 결제 직전 서버 검사가 그 시간을 "마감"으로 본다.
@@ -5467,7 +5821,7 @@
         }
 
         // 예약 승인: 승인하면 고객에게 승인 안내 문자가 자동 발송된다
-        //  - 일반 예약: 인원에 맞는 청소 보증금(10인 미만 5만원, 10인 이상 10만원, 20인 이상 15만원) 입금 안내. 입금 기한은 승인 후 24시간
+        //  - 일반 예약: 예약할 때 안내한 청소 보증금(사이트 설정의 인원별 금액) 입금 안내. 입금 기한은 승인 후 24시간
         //  - 청소 대행 결제 예약: 보증금 없이 승인 안내만
         //  예약 확정 문자는 자동으로 나가지 않는다. 입금을 확인한 뒤 운영자가 직접 보낸다.
         function approveReservation(docId, cleaning) {
@@ -5570,7 +5924,7 @@
                 + (has ? `<span style="margin-left:6px;">${e(_depAcc.bank)} ${e(_depAcc.account)}${_depAcc.holder ? ' (예금주 ' + e(_depAcc.holder) + ')' : ''}</span>`
                        : '<span style="margin-left:6px;color:#ef4444;">등록된 계좌가 없습니다. 계좌를 등록해야 예약을 승인할 수 있습니다.</span>')
                 + `</span>${btn(has ? '편집' : '계좌 등록', 'depAccEdit()', !has)}</div>`
-                + '<div style="margin-top:6px;font-size:0.78rem;color:var(--text-secondary);">예약을 승인하면 이 계좌와 인원별 보증금(10인 미만 5만원 · 10인 이상 10만원 · 20인 이상 15만원), 지금 바로 입금해 달라는 안내가 고객에게 문자로 나갑니다. 청소 대행 결제 예약은 보증금 안내 없이 승인 안내만 나갑니다.</div>';
+                + '<div style="margin-top:6px;font-size:0.78rem;color:var(--text-secondary);">예약을 승인하면 이 계좌와 보증금(' + e(MonorySettings.depositSmsNote(adminSite)) + '), 지금 바로 입금해 달라는 안내가 고객에게 문자로 나갑니다. 금액은 <a href="#" onclick="showSection(\'settings\'); return false;" style="color:var(--accent-gold);">사이트 설정</a>에서 고칩니다. 청소 대행 결제 예약은 보증금 안내 없이 승인 안내만 나갑니다.</div>';
         }
         function depAccEdit() { _depAccEditing = true; renderDepositAccount(); }
         function depAccCancel() { _depAccEditing = false; renderDepositAccount(); }
