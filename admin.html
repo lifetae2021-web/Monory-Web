@@ -1616,11 +1616,11 @@
     <script src="package-config.js"></script>
     <!-- 정책·문구 설정 (보증금·청소 대행·환불 기준·FAQ). 사이트·서버와 같은 공통 코드 -->
     <script src="site-settings.js"></script>
-    <script defer src="/__/firebase/10.8.0/firebase-app-compat.js"></script>
-    <script defer src="/__/firebase/10.8.0/firebase-auth-compat.js"></script>
-    <script defer src="/__/firebase/10.8.0/firebase-firestore-compat.js"></script>
-    <script defer src="/__/firebase/10.8.0/firebase-storage-compat.js"></script>
-    <script defer src="/__/firebase/10.8.0/firebase-functions-compat.js"></script>
+    <script defer src="/__/firebase/10.14.1/firebase-app-compat.js"></script>
+    <script defer src="/__/firebase/10.14.1/firebase-auth-compat.js"></script>
+    <script defer src="/__/firebase/10.14.1/firebase-firestore-compat.js"></script>
+    <script defer src="/__/firebase/10.14.1/firebase-storage-compat.js"></script>
+    <script defer src="/__/firebase/10.14.1/firebase-functions-compat.js"></script>
     <script defer src="/__/firebase/init.js"></script>
 
     <script>
@@ -1709,6 +1709,8 @@
                 }
 
                 const auth = firebase.auth();
+                // 홈 화면에서 로그아웃을 눌렀는데 끝나기 전에 창이 닫혔으면 여기서 마저 푼다 (표시를 남기는 곳: kakao-auth.js)
+                try { if (localStorage.getItem('monory_signout_pending')) auth.signOut().then(() => localStorage.removeItem('monory_signout_pending')); } catch (e) {}
                 auth.onAuthStateChanged((user) => {
                     const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
                     // 로그인이 풀렸거나 다른 계정이면 이 기기에 저장해 둔 대시보드 숫자를 지운다

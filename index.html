@@ -19,20 +19,56 @@
     <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
     <link rel="manifest" href="manifest.webmanifest">
     <meta name="apple-mobile-web-app-title" content="모노리">
+    <!-- 첫 화면 자료(큰 사진·문구, 공간 사진, 후기)는 Firebase 연결을 기다리지 않고 공개 주소로 바로 읽는다.
+         스타일 파일보다 위에 있어야 기다림 없이 시작한다. 그리는 것은 아래 "첫 화면 자료 그리기"에서 한다.
+         못 읽으면 null 이고, 그때는 실시간 연결이 대신 그린다. -->
+    <script>
+        (function () {
+            var base = 'https://firestore.googleapis.com/v1/projects/monory-web/databases/(default)/documents/';
+            function val(v) {
+                if ('stringValue' in v) return v.stringValue;
+                if ('integerValue' in v) return Number(v.integerValue);
+                if ('doubleValue' in v) return Number(v.doubleValue);
+                if ('booleanValue' in v) return v.booleanValue;
+                if ('timestampValue' in v) { var t = new Date(v.timestampValue.replace(/(\.\d{3})\d+/, '$1')); return { toDate: function () { return t; } }; }
+                if ('arrayValue' in v) return (v.arrayValue.values || []).map(val);
+                if ('mapValue' in v) return fields(v.mapValue.fields);
+                return null;
+            }
+            function fields(f) { var o = {}; Object.keys(f || {}).forEach(function (k) { o[k] = val(f[k]); }); return o; }
+            function list(d) { return (d.documents || []).map(function (x) { return { id: x.name.split('/').pop(), data: fields(x.fields) }; }); }
+            function read(path, pick) {
+                var got = fetch(base + path).then(function (r) { return r.ok ? r.json() : null; }).then(function (d) { return d ? pick(d) : null; }).catch(function () { return null; });
+                return Promise.race([got, new Promise(function (ok) { setTimeout(ok, 6000, null); })]);
+            }
+            window.monoryFirst = {
+                settings: read('monory_config/settings', function (d) { return fields(d.fields); }),
+                gallery: read('gallery_photos?pageSize=300', list),
+                reviews: read('reviews?pageSize=200&orderBy=' + encodeURIComponent('createdAt desc'), list)
+            };
+        })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link
-        href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&family=Noto+Sans+KR:wght@300;400;500;700&display=swap"
-        rel="stylesheet">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- 글꼴과 아이콘은 뒤에서 받아 오는 대로 입힌다 (바깥 서버를 기다리느라 첫 화면이 늦어지지 않게) -->
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&family=Noto+Sans+KR:wght@300..500;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+    <link rel="preload" as="style" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" onload="this.onload=null;this.rel='stylesheet'">
+    <noscript>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600&family=Noto+Sans+KR:wght@300..500;700&display=swap">
+        <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    </noscript>
     <link rel="stylesheet" href="style.css?v=1.3.43">
-    <!-- Kakao SDK (integrity 없이 로드 - 해시 불일치 시 로드 차단됨) -->
-    <script src="https://t1.kakaocdn.net/kakao_js_sdk/2.7.2/kakao.min.js" defer></script>
-    <!-- 패키지 시간·요금·안내 문구 설정 (관리자 페이지에서 저장한 값을 읽는 공통 코드) -->
-    <script src="package-config.js"></script>
-    <!-- 최대 인원·보증금·무료취소 시간·이벤트·FAQ 등 정책·문구 (관리자 페이지 > 사이트 설정에서 고친다) -->
-    <script src="site-settings.js"></script>
+    <!-- 첫 화면 로고(작아서 먼저)와 큰 사진. 스타일 파일보다 뒤에 둔다 (앞에 두면 느린 회선에서 사진이 다 올 때까지 화면이 하얗다) -->
+    <link rel="preload" as="image" href="assets/monory_logo_header.webp" fetchpriority="high">
+    <link rel="preload" as="image" href="assets/hero.png" fetchpriority="high">
+    <!-- Kakao SDK (integrity 없이 로드 - 해시 불일치 시 로드 차단됨). 로그인할 때만 쓰므로 async: 늦게 와도 예약 달력이 기다리지 않는다 -->
+    <script src="https://t1.kakaocdn.net/kakao_js_sdk/2.7.2/kakao.min.js" async></script>
     <style>
+        /* 첫 화면 글자는 자바스크립트를 기다리지 않고 바로 보인다 (살짝 올라오는 움직임만 남긴다) */
+        :where(.hero-content) .fade-in-up { opacity: 1; transform: none; will-change: auto; animation: heroRise 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+        @keyframes heroRise { from { opacity: 0.3; transform: translateY(14px); } }
+        @media (prefers-reduced-motion: reduce) { :where(.hero-content) .fade-in-up { animation: none; } }
+        .hero-content .cta-button .fa-solid { display: inline-block; min-width: 0.875em; }   /* 아이콘이 늦게 와도 버튼 크기가 바뀌지 않게 */
         /* 상단 공지 배너 (관리자 페이지 > 콘텐츠 편집에서 켜고 끈다). 배너 높이만큼 메뉴를 아래로 내린다 */
         #site-notice { display: none; position: fixed; top: 0; left: 0; width: 100%; z-index: 1001; background: #1a1a1a; color: #fff; font-size: 0.88rem; line-height: 1.45; padding: 9px 44px 9px 16px; text-align: center; box-sizing: border-box; word-break: keep-all; }
         #site-notice i { color: var(--accent-gold, #d4af37); margin-right: 6px; }
@@ -98,6 +134,7 @@
         .bg-calendar .cal-day.cal-full.selected { background: #999; border-color: #999; box-shadow: none; color: #fff !important; }
         .cal-legend { display: flex; gap: 14px; justify-content: center; margin-top: 12px; font-size: 0.76rem; color: #888; }
         .cal-legend b { font-weight: 700; }
+        #cal-note.warn { color: #b45309; font-weight: 700; text-align: center; word-break: keep-all; }
         #selected-date-rate { display: none; margin-top: 6px; font-size: 0.8rem; color: #b45309; }
         #booking-closed-msg { display: none; margin-bottom: 16px; padding: 12px 14px; border-radius: 8px; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; font-size: 0.9rem; font-weight: 600; text-align: center; }
         #btn-process-payment:disabled { opacity: 0.45; cursor: not-allowed; }
@@ -127,7 +164,7 @@
     <nav class="navbar">
         <div class="logo">
             <a href="#home">
-                <img src="assets/monory_logo_header.png" alt="MONORY" class="logo-img">
+                <img src="assets/monory_logo_header.webp" width="308" height="144" alt="MONORY" class="logo-img">
             </a>
         </div>
         <ul class="nav-links">
@@ -544,7 +581,7 @@
             </div>
             <div
                 style="width: 100%; height: 450px; border-radius: 16px; overflow: hidden; border: 1px solid var(--border-color); box-shadow: 0 10px 30px rgba(0,0,0,0.5);">
-                <img src="assets/location_map.jpg" alt="Monory Location Map" style="width: 100%; height: 100%; object-fit: cover;">
+                <img src="assets/location_map.jpg" alt="Monory Location Map" loading="lazy" decoding="async" style="width: 100%; height: 100%; object-fit: cover;">
             </div>
         </div>
     </section>
@@ -552,7 +589,7 @@
     <footer>
         <div class="container footer-content">
             <div class="footer-logo">
-                <img src="assets/monory_logo_footer.png" alt="MONORY" class="footer-logo-img">
+                <img src="assets/monory_logo_footer.webp" width="513" height="240" alt="MONORY" class="footer-logo-img" loading="lazy" decoding="async">
             </div>
             <p>프리미엄 파티룸 & 커뮤니티 스페이스 모노리</p>
             <p class="footer-business-info">
@@ -571,13 +608,13 @@
 
 
 
-    <script defer src="/__/firebase/10.8.0/firebase-app-compat.js"></script>
-    <script defer src="/__/firebase/10.8.0/firebase-firestore-compat.js"></script>
-    <script defer src="/__/firebase/10.8.0/firebase-storage-compat.js"></script>
-    <script defer src="/__/firebase/10.8.0/firebase-auth-compat.js"></script>
-    <script defer src="/__/firebase/10.8.0/firebase-functions-compat.js"></script>
-    <script defer src="/__/firebase/init.js"></script>
-    <script defer src="kakao-auth.js?v=2"></script>
+    <!-- 예약 달력에 꼭 필요한 파일들. fetchpriority 가 없으면 느린 회선에서 크롬이 사진 뒤로 미룬다 -->
+    <script defer fetchpriority="high" src="/__/firebase/10.14.1/firebase-app-compat.js"></script>
+    <script defer fetchpriority="high" src="/__/firebase/10.14.1/firebase-firestore-compat.js"></script>
+    <script defer fetchpriority="high" src="/__/firebase/10.14.1/firebase-auth-compat.js"></script>
+    <script defer fetchpriority="high" src="/__/firebase/10.14.1/firebase-functions-compat.js"></script>
+    <script defer fetchpriority="high" src="/__/firebase/init.js"></script>
+    <script defer fetchpriority="high" src="kakao-auth.js?v=3"></script>
 
     <!-- ============================================================
          카카오 로그인 + 회원 관리 시스템
@@ -595,6 +632,12 @@
         return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)
             || window.innerWidth <= 768;
     }
+
+    // 저장된 로그인은 사진까지 다 받기를 기다리지 않고 바로 보여 준다 (쿠폰·관리자 메뉴 확인은 아래 load 에서 이어서 한다)
+    try {
+        const savedUser = JSON.parse(localStorage.getItem('monory_user') || 'null');
+        if (savedUser && !new URLSearchParams(window.location.search).get('code')) showNavUser(savedUser);
+    } catch (e) {}
 
     window.addEventListener('load', async function () {
         // Kakao SDK 초기화
@@ -849,12 +892,12 @@
     }
 
     // ─── navbar UI 업데이트 ──────────────────────────────────────
-    function updateNavbarUser(user) {
+    function showNavUser(user) {
         const loggedout = document.getElementById('auth-loggedout');
         const loggedin  = document.getElementById('auth-loggedin');
         const img       = document.getElementById('nav-profile-img');
         const nameEl    = document.getElementById('nav-username');
-        if (!loggedout || !loggedin) return;
+        if (!loggedout || !loggedin) return false;
 
         loggedout.style.display = 'none';
         loggedin.style.display  = 'flex';
@@ -866,6 +909,11 @@
             img.style.display = user.profileImage ? 'block' : 'none';
         }
         if (nameEl) nameEl.textContent = user.name + ' 님';
+        return true;
+    }
+
+    function updateNavbarUser(user) {
+        if (!showNavUser(user)) return;
 
         // 쿠폰 알림 체크 추가
         if (typeof checkHeaderCouponAlert === 'function') {
@@ -914,7 +962,9 @@
     function kakaoLogout() {
         // 세션 파기
         localStorage.removeItem('monory_user');
-        signOutFirebase();
+        // 화면이 열리자마자 누르면 로그인 부품(kakao-auth.js)이 아직 오는 중이다 → 표시만 남기면 새로 열린 화면이 서버 로그인을 마저 푼다
+        if (typeof signOutFirebase === 'function') signOutFirebase();
+        else try { localStorage.setItem('monory_signout_pending', '1'); } catch (e) {}
         const adminItem = document.getElementById('mobile-admin-link');
         if (adminItem) adminItem.style.display = 'none';
         ['pc-admin-link', 'mobile-logout-link'].forEach(function (id) {
@@ -976,9 +1026,21 @@
             });
         }, 100);
 
+        // 첫 화면이 다 뜬 때(load). 급하지 않은 일은 이 뒤로 미뤄서, 휴대폰 회선을 첫 화면이 먼저 쓰게 한다 (늦어도 8초 뒤에는 시작)
+        const firstScreenDone = new Promise((ok) => {
+            if (document.readyState === 'complete') return ok();
+            window.addEventListener('load', () => ok(), { once: true });
+            setTimeout(ok, 8000);
+        });
+        const afterFirstScreen = (fn, ms) => firstScreenDone.then(() => setTimeout(fn, ms));
+
         // ── 히어로 슬라이드 렌더링 함수 ──────────────────────────────
+        // 첫 장만 바로 보여 주고, 나머지는 첫 화면이 다 뜬 뒤에 한 장씩 받아 준비된 것만 돌려 보여 준다
         function renderHeroSlides(imageUrls) {
             if (!imageUrls || imageUrls.length === 0) imageUrls = ['assets/hero.png'];
+            const key = imageUrls.join('\n');
+            if (window._heroSlidesKey === key) return;   // 문구만 바뀐 경우 사진은 그대로 둔다
+            window._heroSlidesKey = key;
 
             // 기존 타이머 정리
             if (window._heroSlideshowTimer) {
@@ -990,22 +1052,32 @@
             if (!container) return;
 
             container.innerHTML = '';
-            imageUrls.forEach((url, index) => {
+            const slides = [];
+            const addSlide = (url) => {
                 const slide = document.createElement('div');
-                slide.className = 'hero-slide' + (index === 0 ? ' active' : '');
+                slide.className = 'hero-slide' + (slides.length === 0 ? ' active' : '');
                 slide.style.backgroundImage = `url('${url}')`;
                 container.appendChild(slide);
-            });
+                slides.push(slide);
+            };
+            addSlide(imageUrls[0]);
+            if (imageUrls.length < 2) return;
 
-            if (imageUrls.length > 1) {
-                let currentSlideIndex = 0;
-                const slides = container.querySelectorAll('.hero-slide');
-                window._heroSlideshowTimer = setInterval(() => {
-                    if (slides[currentSlideIndex]) slides[currentSlideIndex].classList.remove('active');
-                    currentSlideIndex = (currentSlideIndex + 1) % slides.length;
-                    if (slides[currentSlideIndex]) slides[currentSlideIndex].classList.add('active');
-                }, 5000);
-            }
+            afterFirstScreen(async () => {
+                for (const url of imageUrls.slice(1)) {
+                    const ok = await new Promise((done) => { const im = new Image(); im.onload = () => done(true); im.onerror = () => done(false); im.src = url; });
+                    if (window._heroSlidesKey !== key) return;   // 그사이 관리자가 사진을 바꿨으면 그만둔다
+                    if (ok) addSlide(url);
+                }
+            }, 1000);
+
+            let currentSlideIndex = 0;
+            window._heroSlideshowTimer = setInterval(() => {
+                if (slides.length < 2) return;
+                slides[currentSlideIndex].classList.remove('active');
+                currentSlideIndex = (currentSlideIndex + 1) % slides.length;
+                slides[currentSlideIndex].classList.add('active');
+            }, 5000);
         }
 
         // Firebase가 완전히 로드될 때까지 기다린 후 실시간 리스너 등록
@@ -1015,352 +1087,400 @@
             // firebase 코드만 불러와지고 연결 설정(init.js)이 아직 안 끝난 순간에 시작하면 오류로 멈추므로, 앱이 만들어진 뒤에 시작한다
             if (typeof firebase !== 'undefined' && firebase.apps && firebase.apps.length) {
                 callback();
-            } else if (attempts < 50) { // 최대 5초 대기 (100ms * 50)
+            } else if (attempts < 600) { // 최대 60초 대기 (100ms * 600). 5초였을 때는 느린 회선에서 사진·후기가 끝내 안 나왔다
                 setTimeout(function() { waitForFirebase(callback, attempts + 1); }, 100);
             } else {
                 console.warn('Firebase 로드 타임아웃 - 실시간 동기화 비활성화');
             }
         }
 
-        waitForFirebase(function() {
-            if (typeof firebase !== 'undefined') {
-                const db = firebase.firestore();
-                db.collection("monory_config").doc("settings").onSnapshot((doc) => {
-                    if (doc.exists) {
-                        const data = doc.data();
+        // ── 첫 화면 자료 그리기 ─────────────────────────────────────
+        //  ① 머리에서 바로 읽어 둔 자료(monoryFirst)로 먼저 그린다
+        //  ② 첫 화면이 다 뜨면 실시간 연결을 이어서, 관리자가 바꾼 것만 다시 그린다 (①을 못 읽었으면 바로 잇는다)
+        (function drawHomeContent() {
+            // 같은 내용이 또 오면 다시 그리지 않는다 (사진이 깜빡이거나 후기가 처음 자리로 돌아가지 않게)
+            const flat = (v) => v && v.toDate ? v.toDate().getTime() : Array.isArray(v) ? v.map(flat) : v && typeof v === 'object' ? Object.keys(v).sort().map(k => [k, flat(v[k])]) : v;
+            const drawn = {};
+            const isNew = (name, value) => { const now = JSON.stringify(flat(value)); if (drawn[name] === now) return false; drawn[name] = now; return true; };
+            const first = window.monoryFirst || {};
+            const goLive = (name, listen) => waitForFirebase(() => {
+                const start = () => listen(firebase.firestore());
+                Promise.resolve(first[name]).then((got) => got ? afterFirstScreen(start, 1500) : start());
+            });
+            // 연결이 끊긴 채로 온 빈 목록은 '없음'이 아니라 '아직 모름'이다
+            const unknown = (snapshot) => snapshot.empty && snapshot.metadata.fromCache;
 
-                        // Set Texts
-                        const heroTitle = document.getElementById("hero-title");
-                        if (heroTitle && data.hero_title) heroTitle.innerText = data.hero_title;
-                        const heroSubtitle = document.getElementById("hero-subtitle");
-                        if (heroSubtitle && data.hero_subtitle) heroSubtitle.innerText = data.hero_subtitle;
+            const drawSettings = (data) => {
+                if (data && isNew('settings', data)) {
 
-                        if (data.slogan) document.getElementById('display-slogan').innerText = data.slogan;
-                        if (data.brand) document.getElementById('display-brand').innerText = data.brand;
-                        if (data.description) document.getElementById('display-description').innerText = data.description.replace(/\n/g, '\n');
+                    // Set Texts
+                    const heroTitle = document.getElementById("hero-title");
+                    if (heroTitle && data.hero_title) heroTitle.innerText = data.hero_title;
+                    const heroSubtitle = document.getElementById("hero-subtitle");
+                    if (heroSubtitle && data.hero_subtitle) heroSubtitle.innerText = data.hero_subtitle;
 
-                        // Set Pricing Info
-                        // (패키지 이름·시간·요금은 monory_config/packages 설정으로 그린다 → applyPackageConfig)
-                        const optKeylink = document.getElementById('opt-keylink');
-                        if (optKeylink && data.discountInfo) {
-                            optKeylink.innerText = `🔑 키링크 회원 특별 ${data.discountInfo}% 할인 패키지`;
-                        }
+                    if (data.slogan) document.getElementById('display-slogan').innerText = data.slogan;
+                    if (data.brand) document.getElementById('display-brand').innerText = data.brand;
+                    if (data.description) document.getElementById('display-description').innerText = data.description.replace(/\n/g, '\n');
 
-                        // Set Banner Visibility
-                        const bannerEl = document.getElementById('display-banner');
-                        if (bannerEl) {
-                            bannerEl.style.display = data.bannerToggle === 'hide' ? 'none' : 'flex';
-                        }
-
-                        // 메인 히어로 이미지 슬라이드쇼 실시간 반영
-                        let imageUrls = [];
-                        if (data.heroImageUrls && Array.isArray(data.heroImageUrls) && data.heroImageUrls.length > 0) {
-                            imageUrls = data.heroImageUrls.filter(url => !!url);
-                        } else if (data.heroImageUrl) {
-                            imageUrls = [data.heroImageUrl];
-                        } else {
-                            imageUrls = ['assets/hero.png'];
-                        }
-                        renderHeroSlides(imageUrls);
-
-
-                        // ABOUT US 실시간 반영
-                        if (data.aboutBadge) {
-                            const badgeEl = document.getElementById('display-about-badge');
-                            if (badgeEl) badgeEl.innerText = data.aboutBadge;
-                        }
-                        if (data.aboutTitle) {
-                            const titleEl = document.getElementById('display-about-title');
-                            if (titleEl) titleEl.innerHTML = data.aboutTitle;
-                        }
-                        if (data.aboutDescription) {
-                            const descEl = document.getElementById('display-about-description');
-                            if (descEl) descEl.innerHTML = data.aboutDescription.replace(/\n/g, '<br>');
-                        }
-                        if (data.fac1Title) {
-                            const facEl = document.getElementById('display-fac1-title');
-                            if (facEl) facEl.innerText = data.fac1Title;
-                        }
-                        if (data.fac1Desc) {
-                            const facEl = document.getElementById('display-fac1-desc');
-                            if (facEl) facEl.innerText = data.fac1Desc;
-                        }
-                        if (data.fac2Title) {
-                            const facEl = document.getElementById('display-fac2-title');
-                            if (facEl) facEl.innerText = data.fac2Title;
-                        }
-                        if (data.fac2Desc) {
-                            const facEl = document.getElementById('display-fac2-desc');
-                            if (facEl) facEl.innerText = data.fac2Desc;
-                        }
-                        if (data.fac3Title) {
-                            const facEl = document.getElementById('display-fac3-title');
-                            if (facEl) facEl.innerText = data.fac3Title;
-                        }
-                        if (data.fac3Desc) {
-                            const facEl = document.getElementById('display-fac3-desc');
-                            if (facEl) facEl.innerText = data.fac3Desc;
-                        }
-                        if (data.fac4Title) {
-                            const facEl = document.getElementById('display-fac4-title');
-                            if (facEl) facEl.innerText = data.fac4Title;
-                        }
-                        if (data.fac4Desc) {
-                            const facEl = document.getElementById('display-fac4-desc');
-                            if (facEl) facEl.innerText = data.fac4Desc;
-                        }
-                        if (data.aboutImageUrl) {
-                            const aboutImg = document.getElementById('display-about-img');
-                            if (aboutImg) aboutImg.src = data.aboutImageUrl;
-                        }
-
-                        // 오시는길 실시간 반영
-                        if (data.locationBadge) {
-                            const el = document.getElementById('display-location-badge');
-                            if (el) el.innerText = data.locationBadge;
-                        }
-                        if (data.locationTitle) {
-                            const el = document.getElementById('display-location-title');
-                            if (el) el.innerText = data.locationTitle;
-                        }
-                        if (data.locationSubway1) {
-                            const el = document.getElementById('display-location-subway1');
-                            if (el) el.innerText = data.locationSubway1;
-                        }
-                        if (data.locationSubway1Label) {
-                            const el = document.getElementById('display-location-subway1-label');
-                            if (el) el.innerText = data.locationSubway1Label;
-                        }
-                        if (data.locationSubway2) {
-                            const el = document.getElementById('display-location-subway2');
-                            if (el) el.innerText = data.locationSubway2;
-                        }
-                        if (data.locationSubway2Label) {
-                            const el = document.getElementById('display-location-subway2-label');
-                            if (el) el.innerText = data.locationSubway2Label;
-                        }
-                        if (data.locationQuote) {
-                            const el = document.getElementById('display-location-quote');
-                            if (el) el.innerText = data.locationQuote;
-                        }
+                    // Set Pricing Info
+                    // (패키지 이름·시간·요금은 monory_config/packages 설정으로 그린다 → applyPackageConfig)
+                    const optKeylink = document.getElementById('opt-keylink');
+                    if (optKeylink && data.discountInfo) {
+                        optKeylink.innerText = `🔑 키링크 회원 특별 ${data.discountInfo}% 할인 패키지`;
                     }
-                });
 
-                // 공간 사진 갤러리 실시간 로딩
-                db.collection("gallery_photos").onSnapshot((snapshot) => {
-                    const photos = [];
-                    snapshot.forEach(doc => {
-                        const d = doc.data();
-                        if (d.url) photos.push({ id: doc.id, url: d.url, caption: d.caption || '', order: d.order || 0 });
-                    });
-                    // order 기준 JS 정렬 (Firestore 인덱스 불필요)
-                    photos.sort((a, b) => a.order - b.order);
-                    if (typeof renderGallery === 'function') renderGallery(photos);
-                });
-
-                // 리뷰 모음 실시간 로딩: 가로로 넘겨 보는 캐러셀. 카드 크기는 모두 같고, 잘린 본문·여러 장 사진은 창에서 전체를 본다
-                let reviewDocs = [];
-                const rvEsc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-                const rvParts = (data) => {
-                    const rating = Math.max(1, Math.min(5, Number(data.rating) || 5));
-                    let dateStr = '';
-                    if (data.createdAt && data.createdAt.toDate) {
-                        const d = data.createdAt.toDate();
-                        dateStr = d.getFullYear() + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + String(d.getDate()).padStart(2, '0');
+                    // Set Banner Visibility
+                    const bannerEl = document.getElementById('display-banner');
+                    if (bannerEl) {
+                        bannerEl.style.display = data.bannerToggle === 'hide' ? 'none' : 'flex';
                     }
-                    return {
-                        stars: '<i class="fa-solid fa-star"></i>'.repeat(rating) + '<i class="fa-regular fa-star" style="opacity:.35"></i>'.repeat(5 - rating),
-                        // 사진은 우리 저장소에 올린 것만, 프로필은 카카오 주소만 보여 준다 (바깥 주소를 넣어 방문자를 추적하거나 사진을 바꿔치기하지 못하게)
-                        photos: (Array.isArray(data.photoUrls) && data.photoUrls.length ? data.photoUrls : (data.photoUrl ? [data.photoUrl] : []))
-                            .filter(u => /^https:\/\/firebasestorage\.googleapis\.com\/v0\/b\/monory-web\./.test(String(u))),
-                        // 출처 배지 (네이버 리뷰 등 외부에서 옮겨 온 후기)
-                        sourceHtml: data.source ? `<span class="rv-source">${rvEsc(data.source)}</span>` : '',
-                        footHtml: `
-                            <div class="rv-card-foot">
-                                <div class="rv-card-user">
-                                    <img src="${/^https?:\/\/([a-z0-9-]+\.)*kakaocdn\.net\//i.test(data.authorProfile || '') ? rvEsc(data.authorProfile) : 'assets/favicon.png'}" alt="">
-                                    <span>${rvEsc(data.authorName)}</span>
-                                </div>
-                                <span class="rv-card-date">${dateStr}</span>
-                            </div>`
-                    };
+
+                    // 메인 히어로 이미지 슬라이드쇼 실시간 반영
+                    let imageUrls = [];
+                    if (data.heroImageUrls && Array.isArray(data.heroImageUrls) && data.heroImageUrls.length > 0) {
+                        imageUrls = data.heroImageUrls.filter(url => !!url);
+                    } else if (data.heroImageUrl) {
+                        imageUrls = [data.heroImageUrl];
+                    } else {
+                        imageUrls = ['assets/hero.png'];
+                    }
+                    renderHeroSlides(imageUrls);
+
+
+                    // ABOUT US 실시간 반영
+                    if (data.aboutBadge) {
+                        const badgeEl = document.getElementById('display-about-badge');
+                        if (badgeEl) badgeEl.innerText = data.aboutBadge;
+                    }
+                    if (data.aboutTitle) {
+                        const titleEl = document.getElementById('display-about-title');
+                        if (titleEl) titleEl.innerHTML = data.aboutTitle;
+                    }
+                    if (data.aboutDescription) {
+                        const descEl = document.getElementById('display-about-description');
+                        if (descEl) descEl.innerHTML = data.aboutDescription.replace(/\n/g, '<br>');
+                    }
+                    if (data.fac1Title) {
+                        const facEl = document.getElementById('display-fac1-title');
+                        if (facEl) facEl.innerText = data.fac1Title;
+                    }
+                    if (data.fac1Desc) {
+                        const facEl = document.getElementById('display-fac1-desc');
+                        if (facEl) facEl.innerText = data.fac1Desc;
+                    }
+                    if (data.fac2Title) {
+                        const facEl = document.getElementById('display-fac2-title');
+                        if (facEl) facEl.innerText = data.fac2Title;
+                    }
+                    if (data.fac2Desc) {
+                        const facEl = document.getElementById('display-fac2-desc');
+                        if (facEl) facEl.innerText = data.fac2Desc;
+                    }
+                    if (data.fac3Title) {
+                        const facEl = document.getElementById('display-fac3-title');
+                        if (facEl) facEl.innerText = data.fac3Title;
+                    }
+                    if (data.fac3Desc) {
+                        const facEl = document.getElementById('display-fac3-desc');
+                        if (facEl) facEl.innerText = data.fac3Desc;
+                    }
+                    if (data.fac4Title) {
+                        const facEl = document.getElementById('display-fac4-title');
+                        if (facEl) facEl.innerText = data.fac4Title;
+                    }
+                    if (data.fac4Desc) {
+                        const facEl = document.getElementById('display-fac4-desc');
+                        if (facEl) facEl.innerText = data.fac4Desc;
+                    }
+                    if (data.aboutImageUrl) {
+                        const aboutImg = document.getElementById('display-about-img');
+                        if (aboutImg) aboutImg.src = data.aboutImageUrl;
+                    }
+
+                    // 오시는길 실시간 반영
+                    if (data.locationBadge) {
+                        const el = document.getElementById('display-location-badge');
+                        if (el) el.innerText = data.locationBadge;
+                    }
+                    if (data.locationTitle) {
+                        const el = document.getElementById('display-location-title');
+                        if (el) el.innerText = data.locationTitle;
+                    }
+                    if (data.locationSubway1) {
+                        const el = document.getElementById('display-location-subway1');
+                        if (el) el.innerText = data.locationSubway1;
+                    }
+                    if (data.locationSubway1Label) {
+                        const el = document.getElementById('display-location-subway1-label');
+                        if (el) el.innerText = data.locationSubway1Label;
+                    }
+                    if (data.locationSubway2) {
+                        const el = document.getElementById('display-location-subway2');
+                        if (el) el.innerText = data.locationSubway2;
+                    }
+                    if (data.locationSubway2Label) {
+                        const el = document.getElementById('display-location-subway2-label');
+                        if (el) el.innerText = data.locationSubway2Label;
+                    }
+                    if (data.locationQuote) {
+                        const el = document.getElementById('display-location-quote');
+                        if (el) el.innerText = data.locationQuote;
+                    }
+                }
+            };
+            Promise.resolve(first.settings).then(drawSettings);
+            goLive('settings', (db) => db.collection("monory_config").doc("settings").onSnapshot((doc) => { if (doc.exists) drawSettings(doc.data()); }));
+
+            // 공간 사진 갤러리. list: [{ id, data }]
+            const drawGallery = (list) => {
+                if (!list) return;
+                const photos = list.filter(x => x.data.url).map(x => ({ id: x.id, url: x.data.url, caption: x.data.caption || '', order: x.data.order || 0 }));
+                // order 기준 JS 정렬 (Firestore 인덱스 불필요)
+                photos.sort((a, b) => a.order - b.order);
+                if (typeof renderGallery === 'function' && isNew('gallery', photos)) renderGallery(photos);
+            };
+            Promise.resolve(first.gallery).then(drawGallery);
+            goLive('gallery', (db) => db.collection("gallery_photos").onSnapshot((snapshot) => {
+                if (unknown(snapshot)) {
+                    if (!drawn.gallery) document.querySelector('#gallery-grid > div').textContent = '사진을 불러오지 못했습니다. 잠시 후 새로고침해 주세요.';
+                    return;
+                }
+                drawGallery(snapshot.docs.map(doc => ({ id: doc.id, data: doc.data() })));
+            }));
+            // 화면 아래쪽 갤러리 사진은 첫 화면이 다 뜨면 미리 받아 둔다 (내려갔을 때 빈칸이 보이지 않게)
+            afterFirstScreen(() => document.querySelectorAll('#gallery-grid img[loading="lazy"]').forEach(im => { im.loading = 'eager'; }), 200);
+
+            // 리뷰 모음: 가로로 넘겨 보는 캐러셀. 카드 크기는 모두 같고, 잘린 본문·여러 장 사진은 창에서 전체를 본다
+            let reviewDocs = [];
+            const rvEsc = (t) => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+            const rvParts = (data) => {
+                const rating = Math.max(1, Math.min(5, Number(data.rating) || 5));
+                let dateStr = '';
+                if (data.createdAt && data.createdAt.toDate) {
+                    const d = data.createdAt.toDate();
+                    dateStr = d.getFullYear() + '.' + String(d.getMonth() + 1).padStart(2, '0') + '.' + String(d.getDate()).padStart(2, '0');
+                }
+                return {
+                    stars: '<i class="fa-solid fa-star"></i>'.repeat(rating) + '<i class="fa-regular fa-star" style="opacity:.35"></i>'.repeat(5 - rating),
+                    // 사진은 우리 저장소에 올린 것만, 프로필은 카카오 주소만 보여 준다 (바깥 주소를 넣어 방문자를 추적하거나 사진을 바꿔치기하지 못하게)
+                    photos: (Array.isArray(data.photoUrls) && data.photoUrls.length ? data.photoUrls : (data.photoUrl ? [data.photoUrl] : []))
+                        .filter(u => /^https:\/\/firebasestorage\.googleapis\.com\/v0\/b\/monory-web\./.test(String(u))),
+                    // 출처 배지 (네이버 리뷰 등 외부에서 옮겨 온 후기)
+                    sourceHtml: data.source ? `<span class="rv-source">${rvEsc(data.source)}</span>` : '',
+                    footHtml: `
+                        <div class="rv-card-foot">
+                            <div class="rv-card-user">
+                                <img src="${/^https?:\/\/([a-z0-9-]+\.)*kakaocdn\.net\//i.test(data.authorProfile || '') ? rvEsc(data.authorProfile) : 'assets/favicon-96.png'}" alt="">
+                                <span>${rvEsc(data.authorName)}</span>
+                            </div>
+                            <span class="rv-card-date">${dateStr}</span>
+                        </div>`
                 };
-                // 카드 높이가 같으므로, 본문이 들어갈 자리에 맞춰 줄 수를 정하고 넘치는 후기에만 "더보기"를 보여 준다
-                function fitReviewCards() {
-                    document.querySelectorAll('#reviews-grid .rv-card').forEach(card => {
-                        const text = card.querySelector('.rv-card-text'), btn = card.querySelector('.rv-toggle');
-                        text.style.webkitLineClamp = 'unset';
-                        text.style.maxHeight = '';
-                        btn.style.display = 'none';
-                        if (text.scrollHeight <= text.clientHeight + 2) return;
-                        btn.style.display = 'inline-block';
-                        const lh = parseFloat(getComputedStyle(text).lineHeight) || 26;
-                        const lines = Math.max(1, Math.floor((text.clientHeight + 1) / lh));
-                        text.style.webkitLineClamp = String(lines);
-                        text.style.maxHeight = (lines * lh) + 'px';   // 잘린 줄 아래로 다음 줄이 비쳐 보이지 않게
-                    });
-                }
-                function updateReviewNav() {
-                    const grid = document.getElementById('reviews-grid');
-                    const prev = document.getElementById('reviews-prev'), next = document.getElementById('reviews-next');
-                    if (!grid || !prev || !next) return;
-                    if (rvLoop.on) { prev.disabled = next.disabled = false; return; }   // 끝이 이어져 있어 양쪽 다 계속 넘길 수 있다
-                    prev.disabled = grid.scrollLeft <= 4;
-                    next.disabled = grid.scrollLeft + grid.clientWidth >= grid.scrollWidth - 4;
-                }
-                function renderReviews() {
-                    const grid = document.getElementById('reviews-grid');
-                    if (!grid) return;
-                    if (!reviewDocs.length) {
-                        grid.innerHTML = '<p class="rv-msg">아직 등록된 리뷰가 없습니다. 첫 리뷰의 주인공이 되어보세요!</p>';
-                        updateReviewNav();
-                        return;
-                    }
-                    grid.innerHTML = reviewDocs.map((data, idx) => {
-                        const v = rvParts(data);
-                        const photoHtml = v.photos.length ? `
-                            <div class="rv-card-photo ph-wait" data-rv-open="${idx}">
-                                <img src="${rvEsc(monoryThumb(v.photos[0]))}" data-full="${rvEsc(v.photos[0])}" alt="이용 후기 사진" decoding="async" onload="this.classList.add('ph-in')" onerror="monoryImgFallback(this)">
-                                ${v.photos.length > 1 ? `<span class="rv-more"><i class="fa-regular fa-images"></i> ${v.photos.length}</span>` : ''}
-                            </div>` : '';
-                        return `
-                            <article class="rv-card">
-                                ${photoHtml}
-                                <div class="rv-card-body">
-                                    <div class="rv-card-stars">${v.stars}${v.sourceHtml}</div>
-                                    <p class="rv-card-text">${rvEsc(data.content)}</p>
-                                    <button type="button" class="rv-toggle" data-rv-open="${idx}" style="display:none;">더보기</button>
-                                    ${v.footHtml}
-                                </div>
-                            </article>`;
-                    }).join('');
-                    grid.classList.toggle('rv-nophoto', !grid.querySelector('.rv-card-photo'));
-                    grid.scrollLeft = 0;
-                    setupReviewLoop();
-                    fitReviewCards();
-                    updateReviewNav();
-                }
-                // 자동 흐름(러닝머신처럼 천천히 옆으로 흐른다). 마우스를 올리거나 손가락을 대면 멈추고, 떼면 다시 흐른다.
-                // 끝이 끊기지 않도록 카드 묶음을 한 번 더 이어 붙이고, 한 묶음만큼 지나가면 처음 자리로 되돌린다.
-                const RV_SPEED = 40;   // 1초에 흐르는 거리(px)
-                const rvLoop = { on: false, span: 0, pos: 0, hover: false, touch: false, modal: false, visible: true, last: 0, resumeAt: 0 };
-                function setupReviewLoop() {
-                    const grid = document.getElementById('reviews-grid');
-                    const cards = [...grid.querySelectorAll('.rv-card')];
-                    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-                    rvLoop.on = false;
-                    grid.classList.remove('rv-loop');
-                    if (reduce || cards.length < 2 || grid.scrollWidth <= grid.clientWidth + 4) return;
-                    cards.forEach(c => { const k = c.cloneNode(true); k.setAttribute('aria-hidden', 'true'); k.classList.add('rv-clone'); grid.appendChild(k); });
-                    rvLoop.span = grid.querySelector('.rv-clone').offsetLeft - cards[0].offsetLeft;
-                    rvLoop.pos = 0;
-                    rvLoop.on = rvLoop.span > 0;
-                    grid.classList.toggle('rv-loop', rvLoop.on);
-                }
-                function reviewLoopTick(now) {
-                    requestAnimationFrame(reviewLoopTick);
-                    const grid = document.getElementById('reviews-grid');
-                    const dt = Math.min(100, now - (rvLoop.last || now));
-                    rvLoop.last = now;
-                    if (!grid || !rvLoop.on) return;
-                    const paused = rvLoop.hover || rvLoop.touch || rvLoop.modal || !rvLoop.visible || now < rvLoop.resumeAt;
-                    if (paused) {
-                        // 멈춰 있는 동안 손으로 넘긴 자리에서 이어 간다. 양 끝에 닿으면 같은 그림의 반대편으로 옮겨 계속 넘길 수 있게 한다
-                        let x = grid.scrollLeft;
-                        if (x >= rvLoop.span) { x -= rvLoop.span; grid.scrollLeft = x; }
-                        else if (x <= 0 && (rvLoop.hover || rvLoop.touch)) { x += rvLoop.span; grid.scrollLeft = x; }
-                        rvLoop.pos = x;
-                        return;
-                    }
-                    rvLoop.pos += RV_SPEED * dt / 1000;
-                    if (rvLoop.pos >= rvLoop.span) rvLoop.pos -= rvLoop.span;
-                    grid.scrollLeft = rvLoop.pos;
-                }
-                // 후기 전체 보기 창
-                let rvModalPrevOverflow = '';
-                function openReviewModal(idx) {
-                    const data = reviewDocs[idx], modal = document.getElementById('rv-modal');
-                    if (!data || !modal) return;
-                    const v = rvParts(data);
-                    document.getElementById('rv-modal-content').innerHTML = `
-                        ${v.photos.length ? `<div class="rv-modal-photowrap">
-                            <div class="rv-modal-photos" id="rv-modal-photos">${v.photos.map(u => `<img src="${rvEsc(u)}" alt="이용 후기 사진">`).join('')}</div>
-                            ${v.photos.length > 1 ? `
-                            <button type="button" class="rv-nav rv-prev" data-rv-photo="-1" aria-label="이전 사진"><i class="fa-solid fa-chevron-left"></i></button>
-                            <button type="button" class="rv-nav rv-next" data-rv-photo="1" aria-label="다음 사진"><i class="fa-solid fa-chevron-right"></i></button>
-                            <span class="rv-modal-count" id="rv-modal-count">1 / ${v.photos.length}</span>` : ''}
-                        </div>` : ''}
-                        <div class="rv-modal-body">
-                            <div class="rv-card-stars">${v.stars}${v.sourceHtml}</div>
-                            <p class="rv-modal-text">${rvEsc(data.content)}</p>
-                            ${v.footHtml}
-                        </div>`;
-                    // 창 안의 사진도 옆으로 넘겨 본다 (손가락으로 밀거나 화살표)
-                    const strip = document.getElementById('rv-modal-photos'), count = document.getElementById('rv-modal-count');
-                    if (strip && count) strip.addEventListener('scroll', () => {
-                        count.textContent = (Math.round(strip.scrollLeft / strip.clientWidth) + 1) + ' / ' + v.photos.length;
-                    }, { passive: true });
-                    if (modal.hidden) rvModalPrevOverflow = document.body.style.overflow;
-                    document.body.style.overflow = 'hidden';
-                    rvLoop.modal = true;
-                    modal.hidden = false;
-                    modal.querySelector('.rv-modal-box').scrollTop = 0;
-                }
-                function closeReviewModal() {
-                    const modal = document.getElementById('rv-modal');
-                    if (!modal || modal.hidden) return;
-                    modal.hidden = true;
-                    rvLoop.modal = false;
-                    document.body.style.overflow = rvModalPrevOverflow;
-                }
-                (function initReviewCarousel() {
-                    const grid = document.getElementById('reviews-grid');
-                    if (!grid) return;
-                    const step = (dir) => {
-                        const card = grid.querySelector('.rv-card');
-                        grid.scrollBy({ left: dir * ((card ? card.offsetWidth : 320) + 20), behavior: 'smooth' });
-                    };
-                    document.getElementById('reviews-prev')?.addEventListener('click', () => step(-1));
-                    document.getElementById('reviews-next')?.addEventListener('click', () => step(1));
-                    grid.addEventListener('scroll', updateReviewNav, { passive: true });
-                    grid.addEventListener('click', (e) => {
-                        const t = e.target.closest('[data-rv-open]');
-                        if (t) openReviewModal(Number(t.dataset.rvOpen));
-                    });
-                    const wrap = grid.closest('.rv-carousel') || grid;
-                    wrap.addEventListener('mouseenter', () => { rvLoop.hover = true; });
-                    wrap.addEventListener('mouseleave', () => { rvLoop.hover = false; });
-                    grid.addEventListener('touchstart', () => { rvLoop.touch = true; }, { passive: true });
-                    const touchEnd = () => { rvLoop.touch = false; rvLoop.resumeAt = performance.now() + 2500; };   // 손을 떼고 밀리는 동안은 기다린다
-                    grid.addEventListener('touchend', touchEnd, { passive: true });
-                    grid.addEventListener('touchcancel', touchEnd, { passive: true });
-                    if ('IntersectionObserver' in window) new IntersectionObserver((es) => { rvLoop.visible = es[0].isIntersecting; }).observe(grid);
-                    requestAnimationFrame(reviewLoopTick);
-                    window.addEventListener('resize', () => {
-                        const first = grid.querySelector('.rv-card'), clone = grid.querySelector('.rv-clone');
-                        if (rvLoop.on && first && clone) rvLoop.span = clone.offsetLeft - first.offsetLeft;
-                        fitReviewCards(); updateReviewNav();
-                    });
-                    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { fitReviewCards(); updateReviewNav(); });
-                    document.getElementById('rv-modal-close')?.addEventListener('click', closeReviewModal);
-                    document.getElementById('rv-modal')?.addEventListener('click', (e) => {
-                        if (e.target.id === 'rv-modal') { closeReviewModal(); return; }
-                        const nav = e.target.closest('[data-rv-photo]'), strip = document.getElementById('rv-modal-photos');
-                        if (nav && strip) strip.scrollBy({ left: Number(nav.dataset.rvPhoto) * strip.clientWidth, behavior: 'smooth' });
-                    });
-                    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeReviewModal(); });
-                })();
-                db.collection("reviews").orderBy('createdAt', 'desc').limit(200).onSnapshot((snapshot) => {
-                    reviewDocs = snapshot.docs.map(doc => doc.data());
-                    renderReviews();
+            };
+            // 카드 높이가 같으므로, 본문이 들어갈 자리에 맞춰 줄 수를 정하고 넘치는 후기에만 "더보기"를 보여 준다
+            function fitReviewCards() {
+                document.querySelectorAll('#reviews-grid .rv-card').forEach(card => {
+                    const text = card.querySelector('.rv-card-text'), btn = card.querySelector('.rv-toggle');
+                    text.style.webkitLineClamp = 'unset';
+                    text.style.maxHeight = '';
+                    btn.style.display = 'none';
+                    if (text.scrollHeight <= text.clientHeight + 2) return;
+                    btn.style.display = 'inline-block';
+                    const lh = parseFloat(getComputedStyle(text).lineHeight) || 26;
+                    const lines = Math.max(1, Math.floor((text.clientHeight + 1) / lh));
+                    text.style.webkitLineClamp = String(lines);
+                    text.style.maxHeight = (lines * lh) + 'px';   // 잘린 줄 아래로 다음 줄이 비쳐 보이지 않게
                 });
             }
-        });
+            function updateReviewNav() {
+                const grid = document.getElementById('reviews-grid');
+                const prev = document.getElementById('reviews-prev'), next = document.getElementById('reviews-next');
+                if (!grid || !prev || !next) return;
+                if (rvLoop.on) { prev.disabled = next.disabled = false; return; }   // 끝이 이어져 있어 양쪽 다 계속 넘길 수 있다
+                prev.disabled = grid.scrollLeft <= 4;
+                next.disabled = grid.scrollLeft + grid.clientWidth >= grid.scrollWidth - 4;
+            }
+            function renderReviews() {
+                const grid = document.getElementById('reviews-grid');
+                if (!grid) return;
+                if (!reviewDocs.length) {
+                    grid.innerHTML = '<p class="rv-msg">아직 등록된 리뷰가 없습니다. 첫 리뷰의 주인공이 되어보세요!</p>';
+                    updateReviewNav();
+                    return;
+                }
+                grid.innerHTML = reviewDocs.map((data, idx) => {
+                    const v = rvParts(data);
+                    const photoHtml = v.photos.length ? `
+                        <div class="rv-card-photo ph-wait" data-rv-open="${idx}">
+                            <img ${reviewPhotosOn ? 'src' : 'data-src'}="${rvEsc(monoryThumb(v.photos[0]))}" data-full="${rvEsc(v.photos[0])}" alt="이용 후기 사진" decoding="async" onload="this.classList.add('ph-in')" onerror="monoryImgFallback(this)">
+                            ${v.photos.length > 1 ? `<span class="rv-more"><i class="fa-regular fa-images"></i> ${v.photos.length}</span>` : ''}
+                        </div>` : '';
+                    return `
+                        <article class="rv-card">
+                            ${photoHtml}
+                            <div class="rv-card-body">
+                                <div class="rv-card-stars">${v.stars}${v.sourceHtml}</div>
+                                <p class="rv-card-text">${rvEsc(data.content)}</p>
+                                <button type="button" class="rv-toggle" data-rv-open="${idx}" style="display:none;">더보기</button>
+                                ${v.footHtml}
+                            </div>
+                        </article>`;
+                }).join('');
+                grid.classList.toggle('rv-nophoto', !grid.querySelector('.rv-card-photo'));
+                grid.scrollLeft = 0;
+                setupReviewLoop();
+                fitReviewCards();
+                updateReviewNav();
+            }
+            // 후기 사진(약 20장, 1.4MB)은 첫 화면과 회선을 다투지 않게, 후기 쪽으로 가까이 내려오거나 첫 화면이 다 뜬 뒤에 받는다
+            let reviewPhotosOn = false;
+            function loadReviewPhotos() {
+                if (reviewPhotosOn) return;
+                reviewPhotosOn = true;
+                document.querySelectorAll('#reviews-grid img[data-src]').forEach(im => { im.src = im.dataset.src; im.removeAttribute('data-src'); });
+            }
+            // 자동 흐름(러닝머신처럼 천천히 옆으로 흐른다). 마우스를 올리거나 손가락을 대면 멈추고, 떼면 다시 흐른다.
+            // 끝이 끊기지 않도록 카드 묶음을 한 번 더 이어 붙이고, 한 묶음만큼 지나가면 처음 자리로 되돌린다.
+            const RV_SPEED = 40;   // 1초에 흐르는 거리(px)
+            const rvLoop = { on: false, span: 0, pos: 0, hover: false, touch: false, modal: false, visible: true, last: 0, resumeAt: 0 };
+            function setupReviewLoop() {
+                const grid = document.getElementById('reviews-grid');
+                const cards = [...grid.querySelectorAll('.rv-card')];
+                const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                rvLoop.on = false;
+                grid.classList.remove('rv-loop');
+                if (reduce || cards.length < 2 || grid.scrollWidth <= grid.clientWidth + 4) return;
+                cards.forEach(c => { const k = c.cloneNode(true); k.setAttribute('aria-hidden', 'true'); k.classList.add('rv-clone'); grid.appendChild(k); });
+                rvLoop.span = grid.querySelector('.rv-clone').offsetLeft - cards[0].offsetLeft;
+                rvLoop.pos = 0;
+                rvLoop.on = rvLoop.span > 0;
+                grid.classList.toggle('rv-loop', rvLoop.on);
+            }
+            function reviewLoopTick(now) {
+                requestAnimationFrame(reviewLoopTick);
+                const grid = document.getElementById('reviews-grid');
+                const dt = Math.min(100, now - (rvLoop.last || now));
+                rvLoop.last = now;
+                if (!grid || !rvLoop.on) return;
+                const paused = rvLoop.hover || rvLoop.touch || rvLoop.modal || !rvLoop.visible || now < rvLoop.resumeAt;
+                if (paused) {
+                    // 멈춰 있는 동안 손으로 넘긴 자리에서 이어 간다. 양 끝에 닿으면 같은 그림의 반대편으로 옮겨 계속 넘길 수 있게 한다
+                    let x = grid.scrollLeft;
+                    if (x >= rvLoop.span) { x -= rvLoop.span; grid.scrollLeft = x; }
+                    else if (x <= 0 && (rvLoop.hover || rvLoop.touch)) { x += rvLoop.span; grid.scrollLeft = x; }
+                    rvLoop.pos = x;
+                    return;
+                }
+                rvLoop.pos += RV_SPEED * dt / 1000;
+                if (rvLoop.pos >= rvLoop.span) rvLoop.pos -= rvLoop.span;
+                grid.scrollLeft = rvLoop.pos;
+            }
+            // 후기 전체 보기 창
+            let rvModalPrevOverflow = '';
+            function openReviewModal(idx) {
+                const data = reviewDocs[idx], modal = document.getElementById('rv-modal');
+                if (!data || !modal) return;
+                const v = rvParts(data);
+                document.getElementById('rv-modal-content').innerHTML = `
+                    ${v.photos.length ? `<div class="rv-modal-photowrap">
+                        <div class="rv-modal-photos" id="rv-modal-photos">${v.photos.map(u => `<img src="${rvEsc(u)}" alt="이용 후기 사진">`).join('')}</div>
+                        ${v.photos.length > 1 ? `
+                        <button type="button" class="rv-nav rv-prev" data-rv-photo="-1" aria-label="이전 사진"><i class="fa-solid fa-chevron-left"></i></button>
+                        <button type="button" class="rv-nav rv-next" data-rv-photo="1" aria-label="다음 사진"><i class="fa-solid fa-chevron-right"></i></button>
+                        <span class="rv-modal-count" id="rv-modal-count">1 / ${v.photos.length}</span>` : ''}
+                    </div>` : ''}
+                    <div class="rv-modal-body">
+                        <div class="rv-card-stars">${v.stars}${v.sourceHtml}</div>
+                        <p class="rv-modal-text">${rvEsc(data.content)}</p>
+                        ${v.footHtml}
+                    </div>`;
+                // 창 안의 사진도 옆으로 넘겨 본다 (손가락으로 밀거나 화살표)
+                const strip = document.getElementById('rv-modal-photos'), count = document.getElementById('rv-modal-count');
+                if (strip && count) strip.addEventListener('scroll', () => {
+                    count.textContent = (Math.round(strip.scrollLeft / strip.clientWidth) + 1) + ' / ' + v.photos.length;
+                }, { passive: true });
+                if (modal.hidden) rvModalPrevOverflow = document.body.style.overflow;
+                document.body.style.overflow = 'hidden';
+                rvLoop.modal = true;
+                modal.hidden = false;
+                modal.querySelector('.rv-modal-box').scrollTop = 0;
+            }
+            function closeReviewModal() {
+                const modal = document.getElementById('rv-modal');
+                if (!modal || modal.hidden) return;
+                modal.hidden = true;
+                rvLoop.modal = false;
+                document.body.style.overflow = rvModalPrevOverflow;
+            }
+            (function initReviewCarousel() {
+                const grid = document.getElementById('reviews-grid');
+                if (!grid) return;
+                const step = (dir) => {
+                    const card = grid.querySelector('.rv-card');
+                    grid.scrollBy({ left: dir * ((card ? card.offsetWidth : 320) + 20), behavior: 'smooth' });
+                };
+                document.getElementById('reviews-prev')?.addEventListener('click', () => step(-1));
+                document.getElementById('reviews-next')?.addEventListener('click', () => step(1));
+                grid.addEventListener('scroll', updateReviewNav, { passive: true });
+                grid.addEventListener('click', (e) => {
+                    const t = e.target.closest('[data-rv-open]');
+                    if (t) openReviewModal(Number(t.dataset.rvOpen));
+                });
+                const wrap = grid.closest('.rv-carousel') || grid;
+                wrap.addEventListener('mouseenter', () => { rvLoop.hover = true; });
+                wrap.addEventListener('mouseleave', () => { rvLoop.hover = false; });
+                grid.addEventListener('touchstart', () => { rvLoop.touch = true; }, { passive: true });
+                const touchEnd = () => { rvLoop.touch = false; rvLoop.resumeAt = performance.now() + 2500; };   // 손을 떼고 밀리는 동안은 기다린다
+                grid.addEventListener('touchend', touchEnd, { passive: true });
+                grid.addEventListener('touchcancel', touchEnd, { passive: true });
+                if ('IntersectionObserver' in window) new IntersectionObserver((es) => { rvLoop.visible = es[0].isIntersecting; }).observe(grid);
+                requestAnimationFrame(reviewLoopTick);
+                window.addEventListener('resize', () => {
+                    const first = grid.querySelector('.rv-card'), clone = grid.querySelector('.rv-clone');
+                    if (rvLoop.on && first && clone) rvLoop.span = clone.offsetLeft - first.offsetLeft;
+                    fitReviewCards(); updateReviewNav();
+                });
+                if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { fitReviewCards(); updateReviewNav(); });
+                // 글꼴이 뒤늦게 입혀지면 줄 수가 달라지므로 다시 맞춘다 (여러 조각으로 나뉘어 와서 잠깐 모았다가 한 번만)
+                let fitTimer = 0;
+                if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => { clearTimeout(fitTimer); fitTimer = setTimeout(() => { fitReviewCards(); updateReviewNav(); }, 150); });
+                document.getElementById('rv-modal-close')?.addEventListener('click', closeReviewModal);
+                document.getElementById('rv-modal')?.addEventListener('click', (e) => {
+                    if (e.target.id === 'rv-modal') { closeReviewModal(); return; }
+                    const nav = e.target.closest('[data-rv-photo]'), strip = document.getElementById('rv-modal-photos');
+                    if (nav && strip) strip.scrollBy({ left: Number(nav.dataset.rvPhoto) * strip.clientWidth, behavior: 'smooth' });
+                });
+                document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeReviewModal(); });
+            })();
+            const drawReviews = (list) => {
+                if (!list || !isNew('reviews', list)) return;
+                reviewDocs = list.map(x => x.data);
+                renderReviews();
+            };
+            // 후기는 화면 한참 아래에 있다. 두 화면쯤 앞까지 내려오거나 첫 화면이 다 뜬 뒤에 그리고, 사진은 그다음에 받는다
+            const nearReviews = new Promise((ok) => {
+                const box = document.getElementById('reviews');
+                if (!box || !('IntersectionObserver' in window)) return ok();
+                const io = new IntersectionObserver((es) => { if (es.some(e => e.isIntersecting)) { io.disconnect(); ok(); } }, { rootMargin: '1500px 0px' });
+                io.observe(box);
+            });
+            Promise.all([first.reviews, Promise.race([nearReviews, firstScreenDone])]).then(([list]) => drawReviews(list));
+            nearReviews.then(loadReviewPhotos);
+            afterFirstScreen(loadReviewPhotos, 2500);
+            goLive('reviews', (db) => db.collection("reviews").orderBy('createdAt', 'desc').limit(200).onSnapshot((snapshot) => {
+                if (unknown(snapshot)) {
+                    if (!drawn.reviews) document.querySelector('#reviews-grid .rv-msg').textContent = '후기를 불러오지 못했습니다. 잠시 후 새로고침해 주세요.';
+                    return;
+                }
+                drawReviews(snapshot.docs.map(doc => ({ id: doc.id, data: doc.data() })));
+            }));
+        })();
     </script>
 
     <!-- Version Tag (관리자 계정에게만 표시) -->
     <div id="version-display" style="display:none; position: fixed; bottom: 15px; right: 20px; font-size: 0.75rem; color: rgba(255, 255, 255, 0.3); z-index: 9999; pointer-events: none; user-select: none; font-family: 'Outfit', sans-serif; letter-spacing: 1px;"></div>
-    <script src="version-badge.js"></script>
+    <script async src="version-badge.js"></script>
 
     <!-- Login Modal (Image Match) -->
     <div id="loginModal" class="modal-overlay" style="display:none; position:fixed; top:0; left:0; right:0; bottom:0; width:100vw; height:100vh; background:rgba(0,0,0,0.6); z-index:99999; align-items:center; justify-content:center; backdrop-filter:blur(5px);" onclick="closeModalOnOutside(event, 'loginModal')">
@@ -1410,7 +1530,8 @@
 
     <!-- Booking Modal -->
     <!-- PortOne (아임포트) SDK -->
-    <script src="https://cdn.iamport.kr/v1/iamport.js"></script>
+    <!-- async: 결제 버튼을 누를 때만 쓰므로 화면을 막지 않고 뒤에서 받는다 (아직 안 받았으면 결제 버튼이 안내를 띄운다) -->
+    <script async src="https://cdn.iamport.kr/v1/iamport.js"></script>
 
     <div id="bookingModal" class="modal-overlay" style="display:none; position:fixed; top:0; left:0; right:0; bottom:0; width:100vw; height:100vh; background:rgba(0,0,0,0.6); z-index:99999; align-items:center; justify-content:center; backdrop-filter:blur(5px);" onclick="closeModalOnOutside(event, 'bookingModal')">
         <div class="booking-modal-container">
@@ -1446,9 +1567,12 @@
                                     <div class="day-name">목</div>
                                     <div class="day-name">금</div>
                                     <div class="day-name" style="color: #3b82f6;">토</div>
-                                    <!-- Days generated by JS -->
+                                    <!-- Days generated by JS (아래 안내는 renderCalendar 가 날짜를 그릴 때 함께 지운다) -->
+                                    <div class="empty-day" style="grid-column: 1 / -1; padding: 60px 0; text-align: center; color: #888; font-size: 0.95rem;">달력을 불러오는 중이에요…</div>
                                 </div>
-                                <div class="cal-legend"><span><b style="color:#d97706;">일부마감</b> 일부 타임만 예약 가능</span><span><b style="color:#ef4444;">마감</b> 예약 불가</span></div>
+                                <!-- 예약 현황이 오기 전에는 마감 표시가 없어 모든 날이 비어 보인다 → 그동안은 설명 대신 안내를 보여 준다 (calendarNote 가 바꾼다) -->
+                                <div class="cal-legend" id="cal-note">예약 현황을 불러오는 중이에요…</div>
+                                <div class="cal-legend" id="cal-legend" style="display:none;"><span><b style="color:#d97706;">일부마감</b> 일부 타임만 예약 가능</span><span><b style="color:#ef4444;">마감</b> 예약 불가</span></div>
 
                                 <!-- 시간제 이용 시간 선택을 좌측 달력 아래로 이동 -->
                                 <div id="group-hourly-select" class="option-group" style="display:none; margin-top: 30px; padding-top: 20px; border-top: 1px dashed rgba(0,0,0,0.1);">
@@ -1793,6 +1917,10 @@
     </div>
 
 
+    <!-- 패키지 시간·요금·안내 문구 설정 (관리자 페이지에서 저장한 값을 읽는 공통 코드) -->
+    <script src="package-config.js"></script>
+    <!-- 최대 인원·보증금·무료취소 시간·이벤트·FAQ 등 정책·문구 (관리자 페이지 > 사이트 설정에서 고친다) -->
+    <script src="site-settings.js"></script>
     <script>
         function openModal(id) {
             const el = document.getElementById(id);
@@ -2694,11 +2822,28 @@
             return true;
         }
 
+        // 달력 아래 한 줄을 바꾼다. 안내할 말이 없으면 원래의 마감 설명으로 돌아간다 (표시만 바꾸고 예약 계산에는 쓰지 않는다)
+        function calendarNote(text) {
+            const note = document.getElementById('cal-note'), legend = document.getElementById('cal-legend');
+            if (!note || !legend) return;
+            note.textContent = text || '';
+            note.classList.toggle('warn', !!text);
+            note.style.display = text ? '' : 'none';
+            legend.style.display = text ? 'none' : '';
+        }
+
         function loadBookedDates() {
             if (typeof firebase === 'undefined') return;
             const db = firebase.firestore();
+            // includeMetadataChanges: 끊긴 채로 열었다가 다시 이어졌는데 예약이 정말 0건이면, 이 옵션이 있어야 '이어졌다'는 것을 알 수 있다
             db.collection('booked_slots')
-              .onSnapshot(function(snapshot) {
+              .onSnapshot({ includeMetadataChanges: true }, function(snapshot) {
+                  // 연결이 안 된 채로 온 빈 목록은 '예약 없음'이 아니라 '아직 모름'이다. 그대로 받으면 모든 날이 비어 보이고 다음 단계로도 넘어간다
+                  if (snapshot.empty && snapshot.metadata.fromCache) {
+                      if (!availabilityReady) calendarNote('아직 예약 현황을 못 불러왔어요. 인터넷 연결을 확인해 주세요.');
+                      return;
+                  }
+                  if (availabilityReady && !snapshot.docChanges().length) return;   // 연결 상태만 바뀐 알림이면 다시 그릴 것이 없다
                   bookedMap = {};
                   snapshot.forEach(doc => {
                       const r = doc.data();
@@ -2711,10 +2856,11 @@
                       }
                   });
                   availabilityReady = true; availabilityError = false;
+                  calendarNote('');
                   renderCalendar(currentCalDate);
                   if (selectedDateObj) checkAndDisablePackages(toDateKey(selectedDateObj.getFullYear(), selectedDateObj.getMonth(), selectedDateObj.getDate()));
                   refreshHourlyAvailability();
-              }, function(e) { availabilityError = true; console.warn('예약 현황 로드 실패:', e); });
+              }, function(e) { availabilityError = true; calendarNote('예약 현황을 불러오지 못했어요. 페이지를 새로고침해 주세요.'); console.warn('예약 현황 로드 실패:', e); });
         }
 
         // 예약과 예약 사이에는 정리 시간 1시간이 필요하다 (앞 예약이 끝난 뒤 1시간은 다음 예약을 받지 않는다)
@@ -3179,11 +3325,14 @@
 
         // 모달 열 때 쿠폰 리스트 로딩
         const originOpenModal = window.openModal;
+        let bookingExtrasWaiting = false;
         window.openModal = function(id) {
             originOpenModal(id);
             if (id === 'bookingModal') {
-                loadMyCoupons();
-                loadMyPoints();
+                const load = () => { loadMyCoupons(); loadMyPoints(); };
+                // 화면이 뜨자마자 눌렀으면 로그인·DB 부품이 아직 오는 중이다 → 다 온 뒤에 불러온다 (그냥 지나가면 쿠폰·포인트가 없는 것처럼 보인다)
+                if (typeof ensureFirebaseSession === 'function') load();
+                else if (!bookingExtrasWaiting) { bookingExtrasWaiting = true; document.addEventListener('DOMContentLoaded', load, { once: true }); }
             }
         };
 

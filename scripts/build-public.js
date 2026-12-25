@@ -75,6 +75,24 @@ for (const [dir, exts] of Object.entries(SITE_DIRS)) {
     if (fs.existsSync(path.join(ROOT, dir))) walk(dir);
 }
 
+// 1-1) 첫 페이지는 스타일과 설정 코드 두 개를 HTML 안에 넣어서 올린다 (저장소의 index.html 은 그대로, dist 에 올릴 것만 바꾼다)
+//      이 파일들은 방문할 때마다 서버에 확인하는 파일이라, 그동안 휴대폰 화면이 하얗게 비어 있거나(스타일) 버튼이 눌리지 않았다(설정 코드).
+//      고칠 때는 지금처럼 원래 파일만 고치면 된다 (배포할 때마다 여기서 새로 넣는다).
+{
+    const page = path.join(OUT, 'index.html');
+    let html = fs.readFileSync(page, 'utf8');
+    const putInside = (file, tag, open, close) => {
+        const body = fs.readFileSync(path.join(ROOT, file), 'utf8');
+        if ((html.match(tag) || []).length !== 1) fail(`index.html 에서 ${file} 를 부르는 줄을 하나만 찾아야 합니다. (scripts/build-public.js 1-1)`);
+        if (body.toLowerCase().includes(close.slice(0, -1)) || body.includes('<!--')) fail(`${file} 안에 ${close} 나 <!-- 글자가 있어 HTML 안에 넣을 수 없습니다.`);
+        html = html.replace(tag, () => `${open}\n${body}\n${close}`);
+    };
+    putInside('style.css', /<link rel="stylesheet" href="style\.css[^"]*">/g, '<style>', '</style>');
+    putInside('package-config.js', /<script src="package-config\.js[^"]*"><\/script>/g, '<script>', '</script>');
+    putInside('site-settings.js', /<script src="site-settings\.js[^"]*"><\/script>/g, '<script>', '</script>');
+    fs.writeFileSync(page, html);
+}
+
 // 2) 페이지가 참조하는 로컬 파일이 모두 dist 에 있는지 검사 (빠뜨리면 사이트가 깨지므로 중단)
 const missing = [];
 copied.filter(f => f.endsWith('.html')).forEach(html => {
