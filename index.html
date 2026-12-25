@@ -61,6 +61,9 @@
     <!-- 첫 화면 로고(작아서 먼저)와 큰 사진. 스타일 파일보다 뒤에 둔다 (앞에 두면 느린 회선에서 사진이 다 올 때까지 화면이 하얗다) -->
     <link rel="preload" as="image" href="assets/monory_logo_header.webp" fetchpriority="high">
     <link rel="preload" as="image" href="assets/hero.png" fetchpriority="high">
+    <!-- 꼭 필요한 파일을 못 받았을 때 스스로 되살린다. 카카오·Firebase 부품보다 위, 큰 사진보다 아래에 둔다
+         (맨 위에 두면 큰 사진이 조금 늦게 출발한다. 배포할 때는 이 자리에 내용이 들어간다) -->
+    <script src="part-retry.js"></script>
     <!-- Kakao SDK (integrity 없이 로드 - 해시 불일치 시 로드 차단됨). 로그인할 때만 쓰므로 async: 늦게 와도 예약 달력이 기다리지 않는다 -->
     <script src="https://t1.kakaocdn.net/kakao_js_sdk/2.7.2/kakao.min.js" async></script>
     <style>
@@ -667,6 +670,7 @@
                 return;
             }
             // 리다이렉트 모드(모바일 등): 직접 처리
+            if (window.monoryPartsBroken) return;   // 로그인 코드는 한 번만 쓸 수 있다 → 곧 새로 열릴 화면이 쓰게 남겨 둔다 (part-retry.js)
             history.replaceState({}, document.title, window.location.pathname);
             await handleKakaoRedirect(code);
             return;
@@ -677,7 +681,7 @@
         const merchantUid = params.get('merchant_uid');
         const impSuccess = params.get('imp_success');
         const paymentReturn = params.get('payment_return');
-        if (impUid && merchantUid || paymentReturn) {
+        if ((impUid && merchantUid || paymentReturn) && !window.monoryPartsBroken) {
             history.replaceState({}, document.title, window.location.pathname);
             if (impSuccess === 'true') {
                 // 결제 성공 처리
@@ -1639,7 +1643,7 @@
                                 <div id="booking-closed-msg">해당 날짜는 모든 타임이 마감되었습니다.</div>
                                 <div class="option-group">
                                     <label>선택한 날짜</label>
-                                    <div id="selected-date-display" style="font-size: 1.05rem; font-weight: bold; padding: 12px 15px; background: rgba(212, 175, 55, 0.05); border-radius: 8px; color: var(--accent-gold); border: 1px solid rgba(212, 175, 55, 0.3);">우측 달력에서 날짜를 선택해주세요.</div>
+                                    <div id="selected-date-display" style="font-size: 1.05rem; font-weight: bold; padding: 12px 15px; background: rgba(212, 175, 55, 0.05); border-radius: 8px; color: var(--accent-gold); border: 1px solid rgba(212, 175, 55, 0.3);">달력에서 날짜를 선택해 주세요.</div>
                                     <div id="selected-date-rate"></div>
                                 </div>
 
@@ -1955,7 +1959,7 @@
         // mypage.html의 '지금 바로 사용하기' 버튼이 ?openModal=booking 파라미터를 붙여 이동
         document.addEventListener('DOMContentLoaded', () => {
             const params = new URLSearchParams(window.location.search);
-            if (params.get('openModal') === 'booking') {
+            if (params.get('openModal') === 'booking' && !window.monoryPartsBroken) {
                 // URL에서 파라미터 제거 (뒤로가기 시 재오픈 방지)
                 const cleanUrl = window.location.pathname + '#reservation';
                 history.replaceState(null, '', cleanUrl);
@@ -2524,6 +2528,7 @@
         });
 
         async function checkPendingMobilePayment() {
+            if (window.monoryPartsBroken) return;   // 곧 새로 열릴 화면이 확인한다 (여기서 하면 확인도 못 하고 표시만 지워진다)
             const pendingStr = sessionStorage.getItem('monory_pending_booking');
             if(!pendingStr) return;
             const pendingParams = JSON.parse(pendingStr);
@@ -2974,9 +2979,11 @@
 
         document.addEventListener('DOMContentLoaded', () => {
             renderCalendar(currentCalDate);
-            loadPackageConfig();
-            MonorySettings.subscribe(applySiteSettings);
-            loadBookedDates();
+            // DB 부품을 못 받았으면 그 일만 건너뛴다 → 달 넘기기·인원·요금 계산은 그대로 된다 (부품은 part-retry.js 가 다시 받아 화면을 새로 연다)
+            [loadPackageConfig, () => MonorySettings.subscribe(applySiteSettings), loadBookedDates].forEach((start) => {
+                try { start(); } catch (e) { console.warn('부품이 없어 건너뜀:', e); }
+            });
+            if (window.monoryPartsBroken) calendarNote('아직 예약 현황을 못 불러왔어요. 인터넷 연결을 확인해 주세요.');
 
             document.getElementById('cal-prev-btn')?.addEventListener('click', () => {
                 currentCalDate.setMonth(currentCalDate.getMonth() - 1); renderCalendar(currentCalDate);

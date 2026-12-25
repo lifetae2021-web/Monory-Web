@@ -10,6 +10,8 @@
     <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
     <link rel="manifest" href="manifest.webmanifest">
     <meta name="apple-mobile-web-app-title" content="모노리">
+    <!-- 꼭 필요한 파일을 못 받았을 때 스스로 되살린다. 다른 파일보다 위에 있어야 한다 (배포할 때는 이 자리에 내용이 들어간다) -->
+    <script src="part-retry.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
@@ -263,6 +265,8 @@
     // 결제 모듈·폰트 등 다른 파일이 다 받아질 때까지 기다리지 않고, 화면 구조가 준비되면 바로 시작한다
     let partySnapP = null;     // 파티 정보는 로그인 확인과 동시에 받기 시작한다
     document.addEventListener('DOMContentLoaded', async () => {
+        // 못 받은 파일이 있으면 곧 화면이 새로 열린다 (part-retry.js). 결제하고 돌아온 주소를 여기서 쓰지 않고 남겨 둔다
+        if (window.monoryPartsBroken) { $('app').innerHTML = '<div class="center-msg">연결이 불안정해서 다시 불러오고 있어요…<br>계속 이 화면이면 새로고침해 주세요.</div>'; return; }
         if (typeof firebase === 'undefined' || !firebase.apps.length) {
             $('app').innerHTML = '<div class="center-msg">페이지를 불러오지 못했어요. 새로고침해 주세요.</div>';
             return;
